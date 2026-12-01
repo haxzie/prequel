@@ -16,7 +16,7 @@ import {
   type DockMenuPick,
   type DockView,
 } from "../../shared/contract.js";
-import { createPanel, live, loadRoute, pinZoom } from "./base.js";
+import { createPanel, live, loadRoute, pinZoom, retire } from "./base.js";
 import { watchCursor } from "./cursor.js";
 import { DockMenuPopup } from "./dock-menu.js";
 
@@ -246,7 +246,7 @@ export class DockWindow {
     this.stopWatchingCursor?.();
     this.stopWatchingCursor = null;
     this.menu.close();
-    if (this.window && !this.window.isDestroyed()) this.window.destroy();
+    retire(this.window);
     this.window = null;
   }
 

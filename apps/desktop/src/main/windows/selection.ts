@@ -17,7 +17,7 @@ import type {
   Target,
 } from "../../shared/contract.js";
 import { IPC_CHANNELS } from "../../shared/contract.js";
-import { createPanel, loadRoute } from "./base.js";
+import { createPanel, loadRoute, retire } from "./base.js";
 
 /** One overlay and the display it covers. */
 interface Pane {
@@ -205,9 +205,7 @@ export class SelectionOverlay {
   }
 
   close(): void {
-    for (const { window } of this.panes) {
-      if (!window.isDestroyed()) window.destroy();
-    }
+    for (const { window } of this.panes) retire(window);
     this.panes = [];
     // Every way out of the overlay comes through here, which is why the key is
     // given back here: held past the last pane it would be Escape taken off

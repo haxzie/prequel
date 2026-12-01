@@ -71,7 +71,7 @@ vi.mock("electron", () => {
   };
 });
 
-const { createPanel, createWindow, live, pinZoom } = await import("./base.js");
+const { createPanel, createWindow, live, pinZoom, retire } = await import("./base.js");
 
 beforeEach(() => {
   windows.length = 0;
@@ -175,5 +175,78 @@ suite("live", () => {
 
   it("hands back nothing for one that was never opened", () => {
     expect(live(null)).toBeNull();
+  });
+});
+
+/**
+ * A window torn down from inside the event that asked is torn down under AppKit.
+ *
+ * `destroy()` frees the `NSWindow` there and then, while AppKit still holds it
+ * — its KVO observers, the autorelease pool, the accessibility nodes macOS
+ * builds over our views — and the heap corruption that follows surfaces
+ * somewhere else entirely: `-[NativeWidgetMacNSWindow dealloc]` under a pool
+ * pop, or an accessibility query reading freed node data. That is a recording
+ * that ends with the app gone and a file with no `moov` atom, so this pins the
+ * order: off screen now, freed after.
+ */
+suite("retire", () => {
+  /** A window that records what was done to it, in order. */
+  function closable() {
+    const done: string[] = [];
+    return {
+      done,
+      destroyed: false,
+      isDestroyed(): boolean {
+        return this.destroyed;
+      },
+      hide() {
+        done.push("hide");
+      },
+      close() {
+        done.push("close");
+      },
+    };
+  }
+
+  it("hides inside the event and closes after it", async () => {
+    const window = closable();
+
+    retire(window as never);
+
+    // Off screen on the same frame it always was: `hide()` only orders the
+    // window out, which is safe while AppKit is mid-dispatch.
+    expect(window.done).toEqual(["hide"]);
+
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // And freed from the message loop, with AppKit unwound.
+    expect(window.done).toEqual(["hide", "close"]);
+  });
+
+  it("never destroys", async () => {
+    const window = { ...closable(), destroy: vi.fn() };
+
+    retire(window as never);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // The call this exists to replace. A `destroy()` added back here is the
+    // crash coming back with it.
+    expect(window.destroy).not.toHaveBeenCalled();
+  });
+
+  it("steps over a window Electron destroyed while it waited", async () => {
+    const window = closable();
+
+    retire(window as never);
+    window.destroyed = true;
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // The gap this opens: the window is alive when it is hidden and gone by
+    // the time the close runs. Every method on it would throw.
+    expect(window.done).toEqual(["hide"]);
+  });
+
+  it("takes a window that was never opened", () => {
+    expect(() => retire(null)).not.toThrow();
   });
 });

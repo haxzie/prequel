@@ -22,7 +22,7 @@ import {
   QUICK_VIEW_WIDTH,
   type QuickViewCapture,
 } from "../../shared/contract.js";
-import { createPanel, loadRoute, pinZoom } from "./base.js";
+import { createPanel, loadRoute, pinZoom, retire } from "./base.js";
 import { watchCursor } from "./cursor.js";
 
 /** Distance from the corner of the work area to the card. */
@@ -97,7 +97,7 @@ export class QuickViewWindow {
   destroy(): void {
     this.stopWatchingCursor?.();
     this.stopWatchingCursor = null;
-    if (this.window && !this.window.isDestroyed()) this.window.destroy();
+    retire(this.window);
     this.window = null;
     this.capture = null;
   }

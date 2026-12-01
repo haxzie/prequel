@@ -25,7 +25,7 @@ import {
 } from "../../shared/contract.js";
 import { log } from "../log.js";
 import type { DisplaySafeArea } from "../recorder.js";
-import { createPanel, loadRoute } from "./base.js";
+import { createPanel, loadRoute, retire } from "./base.js";
 import { watchCursor } from "./cursor.js";
 
 /** The notch the island is drawn around, in points. */
@@ -197,7 +197,7 @@ export class TeleprompterWindow {
     this.stopWatchingCursor = null;
     if (this.exit) clearTimeout(this.exit);
     this.exit = null;
-    if (this.window && !this.window.isDestroyed()) this.window.destroy();
+    retire(this.window);
     this.window = null;
   }
 

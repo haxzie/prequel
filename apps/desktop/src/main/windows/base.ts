@@ -224,3 +224,38 @@ export function windowId(window: BrowserWindow): number | null {
 export function live(window: BrowserWindow | null): BrowserWindow | null {
   return window && !window.isDestroyed() ? window : null;
 }
+
+/**
+ * Takes a window off screen now and tears it down once the event is over.
+ *
+ * `destroy()` frees the native `NSWindow` *synchronously*, inside whatever
+ * stack asked — and every surface here is torn down from a click or a key: the
+ * picker's panes go from the IPC handler for the click that chose a window, the
+ * camera bubble and the dock from the start of a recording. AppKit is part way
+ * through dispatching that event, and it is still holding the window and its
+ * views: KVO observers, the autorelease pool, and the accessibility tree
+ * macOS builds lazily over our views the moment anything asks about them.
+ * Freeing underneath all of that corrupts the heap, and the crash lands later
+ * and somewhere else — in `-[NativeWidgetMacNSWindow dealloc]` under an
+ * autorelease pool pop, or in an `AXPlatformNodeCocoa` reading an `AXNodeData`
+ * that has been freed. Both are in Sentry, on macOS 27, from takes that ended
+ * with the app simply gone: no error, no quit, and the recording unopenable
+ * because its `moov` atom was never written.
+ *
+ * `hide()` is safe mid-event — it only orders the window out — so the window
+ * leaves the screen on the same frame it always did. The teardown then happens
+ * from the message loop, with AppKit unwound. `close()` rather than `destroy()`
+ * for the same reason: nothing here listens for `close`, so it cannot be
+ * prevented, and it is the path Electron tears a window down on.
+ */
+export function retire(window: BrowserWindow | null): void {
+  const open = live(window);
+  if (!open) return;
+
+  open.hide();
+  setImmediate(() => {
+    // Asked again rather than captured: the gap is a turn of the message loop,
+    // and a quit inside it would have destroyed this already.
+    if (live(open)) open.close();
+  });
+}

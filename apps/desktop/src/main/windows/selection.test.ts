@@ -50,7 +50,10 @@ interface FakeWindow {
   setFullScreenable: () => void;
   showInactive: () => void;
   focus: () => void;
-  destroy: () => void;
+  /** What the overlay did to take this pane down, in order. */
+  taken: string[];
+  hide: () => void;
+  close: () => void;
 }
 
 function fakeWindow(): FakeWindow {
@@ -71,7 +74,9 @@ function fakeWindow(): FakeWindow {
     setFullScreenable: () => undefined,
     showInactive: () => undefined,
     focus: () => undefined,
-    destroy: () => undefined,
+    taken: [],
+    hide: () => window.taken.push("hide"),
+    close: () => window.taken.push("close"),
   };
   return window;
 }
@@ -86,6 +91,14 @@ vi.mock("./base.js", () => ({
     return window;
   },
   loadRoute: () => loading(),
+  // The real one defers the close to the message loop, which is the whole
+  // point of it and is pinned in `base.test.ts`. Here it runs straight
+  // through, so a test can see that a pane was taken down at all.
+  retire: (window: FakeWindow | null) => {
+    if (!window || window.isDestroyed()) return;
+    window.hide();
+    window.close();
+  },
 }));
 
 const { SelectionOverlay } = await import("./selection.js");

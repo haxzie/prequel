@@ -9,7 +9,7 @@
 import { screen, type BrowserWindow } from "electron";
 
 import { IPC_CHANNELS, PANEL_INSET } from "../../shared/contract.js";
-import { createPanel, loadRoute } from "./base.js";
+import { createPanel, loadRoute, retire } from "./base.js";
 
 /** Diameter of the visible circle. The window adds `PANEL_INSET` all round. */
 const SIZES = { small: 160, medium: 220, large: 300 } as const;
@@ -166,7 +166,7 @@ export class CameraWindow {
 
   destroy(): void {
     this.stopWatchingHover();
-    if (this.window && !this.window.isDestroyed()) this.window.destroy();
+    retire(this.window);
     this.window = null;
   }
 
