@@ -6,8 +6,12 @@
  * nobody read before pressing Send. The switch is off and a log goes anyway.
  * Or the log cannot be read and takes the report with it — losing the part
  * somebody actually wrote to the part that was attached for them.
+ *
+ * And the one that made every crash report useless: the log rolls over at the
+ * launch after a crash, so the session being reported is in `main.log.1` and
+ * the file the report reads holds only the startup that followed it.
  */
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -42,6 +46,15 @@ const dir = mkdtempSync(join(tmpdir(), "prequel-feedback-"));
 function writeLog(contents: string): void {
   log = join(dir, "main.log");
   writeFileSync(log, contents);
+  // The rolled-over file is read as well now, and the directory is shared
+  // between tests — so a previous test's `main.log.1` would arrive in this
+  // one's report.
+  rmSync(`${log}.1`, { force: true });
+}
+
+/** Writes the log `log.ts` rolled over at the last launch. */
+function writeRolledLog(contents: string): void {
+  writeFileSync(`${log}.1`, contents);
 }
 
 /** The body of the one call that was made. */
@@ -99,6 +112,28 @@ describe("what goes with the report", () => {
     // Every line whole. A tail opening mid-timestamp reads as a corrupted log
     // rather than a windowed one.
     expect(tail.startsWith("12:00 [info] line ")).toBe(true);
+  });
+
+  it("reaches back into the rolled-over log for the session that crashed", async () => {
+    // What a crash report actually looks like: `log.ts` rolled the log at the
+    // launch that followed the crash, so the only thing in `main.log` is that
+    // launch — and everything that explains it is in `main.log.1`.
+    writeLog(
+      "11:53 [info] — session start —\n11:53 [warn] an interrupted take could not be reassembled\n",
+    );
+    writeRolledLog(
+      `${Array.from({ length: 4_000 }, (_, i) => `11:00 [info] line ${String(i)}`).join("\n")}\n`,
+    );
+
+    await sendFeedback("It crashed while I was recording", true);
+
+    const tail = sentBody().log ?? "";
+    expect(tail.length).toBeLessThanOrEqual(12_000);
+    // Both halves, in the order they happened. The end of the session that
+    // went away, then the launch that reported it.
+    expect(tail).toContain("11:00 [info] line 3999");
+    expect(tail).toContain("an interrupted take could not be reassembled");
+    expect(tail.indexOf("line 3999")).toBeLessThan(tail.indexOf("session start"));
   });
 
   it("still sends the report when the log cannot be read", async () => {

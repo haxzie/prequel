@@ -71,37 +71,70 @@ const MAX_LOG_BYTES = 12_000;
  * in a report reads as `/Users/~/Movies/…`, which still says where in the
  * library something was.
  *
+ * **Read across the rollover, which is what the second half of this is for.**
+ * `log.ts` renames `main.log` to `main.log.1` at launch once it passes two
+ * megabytes, so the launch after a crash often starts an empty file — and the
+ * report written in that session carried a dozen lines of startup and nothing
+ * at all about the crash it was describing. A report about a crash is the one
+ * this exists for, and it was the one guaranteed to arrive useless. The two
+ * files are contiguous at the rename, so topping the budget up from the end of
+ * `main.log.1` reconstructs one unbroken tail rather than splicing two.
+ *
  * Never throws. A log that cannot be read must not take the report with it —
  * the words are the part somebody wrote by hand.
  */
 function logTail(): string | null {
   try {
     const path = logPath();
-    const { size } = statSync(path);
+    const current = tailOf(path, MAX_LOG_BYTES);
+    const room = MAX_LOG_BYTES - Buffer.byteLength(current, "utf8");
 
-    if (size <= MAX_LOG_BYTES) return redact(readFileSync(path, "utf8"));
-
-    const handle = openSync(path, "r");
-    try {
-      const buffer = Buffer.alloc(MAX_LOG_BYTES);
-      const read = readSync(handle, buffer, 0, MAX_LOG_BYTES, size - MAX_LOG_BYTES);
-      // From the first newline, so the tail does not open mid-line — a half
-      // timestamp at the top reads as a corrupted log rather than a windowed
-      // one. `slice(1)` drops that newline itself; a tail with no newline at
-      // all is sent whole rather than emptied.
-      const text = buffer.toString("utf8", 0, read);
-      const cut = text.indexOf("\n");
-
-      return redact(cut === -1 ? text : text.slice(cut + 1));
-    } finally {
-      closeSync(handle);
-    }
+    return redact(`${rolled(path, room)}${current}`);
   } catch (cause) {
     // Warned rather than thrown: this is worth tripping over in `pnpm dev`, and
     // in a packaged build it explains a report that arrived with no log after
     // somebody ticked the box.
     console.warn("[feedback] could not read the log:", cause);
     return null;
+  }
+}
+
+/**
+ * The end of the previous log, when the current one left room for it.
+ *
+ * Its own failure, swallowed: no `main.log.1` is the normal case — nothing has
+ * rolled over yet on most machines — and it must not cost the report the
+ * session that is there.
+ */
+function rolled(path: string, room: number): string {
+  if (room <= 0) return "";
+
+  try {
+    return tailOf(`${path}.1`, room);
+  } catch {
+    return "";
+  }
+}
+
+/** The last `bytes` of a file. Throws when there is nothing to read. */
+function tailOf(path: string, bytes: number): string {
+  const { size } = statSync(path);
+  if (size <= bytes) return readFileSync(path, "utf8");
+
+  const handle = openSync(path, "r");
+  try {
+    const buffer = Buffer.alloc(bytes);
+    const read = readSync(handle, buffer, 0, bytes, size - bytes);
+    // From the first newline, so the tail does not open mid-line — a half
+    // timestamp at the top reads as a corrupted log rather than a windowed
+    // one. `slice(1)` drops that newline itself; a tail with no newline at
+    // all is sent whole rather than emptied.
+    const text = buffer.toString("utf8", 0, read);
+    const cut = text.indexOf("\n");
+
+    return cut === -1 ? text : text.slice(cut + 1);
+  } finally {
+    closeSync(handle);
   }
 }
 
