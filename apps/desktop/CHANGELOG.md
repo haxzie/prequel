@@ -1,5 +1,15 @@
 # @prequel/desktop
 
+## 0.15.1
+
+### Patch Changes
+
+- 682a2c3: A recording runs to the end rather than the app disappearing part way through and leaving a take that will not open.
+
+  <!-- highlight: Recordings no longer end with the app disappearing -->
+
+- e9895a0: Allowing Input Monitoring during setup now asks for it, rather than opening a System Settings list with no Prequel in it.
+
 ## 0.15.0
 
 ### Minor Changes
