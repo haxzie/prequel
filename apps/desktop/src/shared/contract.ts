@@ -48,7 +48,12 @@ export type { SoundBank, SoundCues, SoundEvents, SoundSample };
  */
 export type TargetKind = "Display" | "Window";
 
-export type PermissionStatus = "Granted" | "Denied";
+/**
+ * `Undetermined` is Input Monitoring only: IOKit says "never asked" where
+ * CoreGraphics only says yes or no, and that answer decides whether Allow
+ * shows the prompt or opens System Settings.
+ */
+export type PermissionStatus = "Granted" | "Denied" | "Undetermined";
 
 /**
  * The four things macOS has to allow before a recording is what it should be.

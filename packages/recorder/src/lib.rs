@@ -80,6 +80,8 @@ pub struct Target {
 pub enum PermissionStatus {
     Granted,
     Denied,
+    /// Never asked. Input Monitoring only — see `permission.rs`.
+    Undetermined,
 }
 
 /// Current Screen Recording grant. Does not prompt.
@@ -107,8 +109,11 @@ pub fn input_monitoring_status() -> PermissionStatus {
 }
 
 /// Triggers the macOS Input Monitoring prompt, which also lists the app in
-/// the pane. Shown at most once; a `Denied` result means System Settings and a
-/// restart, as with Screen Recording.
+/// the pane. Shown at most once.
+///
+/// Returns before the prompt is answered, so a `Denied` from the first call is
+/// "the dialog is up", not "the user said no". Read `inputMonitoringStatus`
+/// first and branch on `Undetermined`.
 #[napi]
 pub fn request_input_monitoring() -> PermissionStatus {
     capture::request_input_monitoring().into()
@@ -427,6 +432,7 @@ impl From<capture::PermissionStatus> for PermissionStatus {
         match value {
             capture::PermissionStatus::Granted => Self::Granted,
             capture::PermissionStatus::Denied => Self::Denied,
+            capture::PermissionStatus::Undetermined => Self::Undetermined,
         }
     }
 }

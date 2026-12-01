@@ -132,12 +132,31 @@ async function inputMonitoringGranted(): Promise<boolean> {
   }
 }
 
+/**
+ * The Input Monitoring prompt, or System Settings once it has been spent.
+ *
+ * Which of the two is the whole question, and `requestInputMonitoring` cannot
+ * answer it: the call returns *before* the dialog it raises is answered, so
+ * the very first press reads as `Denied` while its prompt is still on screen.
+ * Opening the pane on that answer put System Settings over the top of the one
+ * dialog that would have granted anything — and, on a fresh install, over a
+ * pane with no Prequel in it to switch on, because the prompt the user never
+ * saw is what lists the app. It read as a button that sends you somewhere
+ * useless.
+ *
+ * So the state is read first, where IOKit distinguishes "never asked" from
+ * "asked and refused". Nothing is opened in the first case: the prompt is the
+ * grant path, and `NEEDS_RESTART` already covers what happens after it.
+ */
 async function requestInputMonitoring(): Promise<void> {
-  const status = (await getRecorder()).requestInputMonitoring();
-  // As with Screen Recording: one prompt per app, ever. After it the call
-  // answers `Denied` and shows nothing, so the press opens the pane instead —
-  // where the app is now listed, because asking is what lists it.
-  if (status !== "Granted") openPrivacySettings("input");
+  const recorder = await getRecorder();
+  const asked = recorder.inputMonitoringStatus() !== "Undetermined";
+
+  if (recorder.requestInputMonitoring() === "Granted") return;
+
+  // One prompt per app, ever. Once it is spent the call shows nothing at all,
+  // so without this the press would do nothing visible.
+  if (asked) openPrivacySettings("input");
 }
 
 async function requestScreen(): Promise<void> {

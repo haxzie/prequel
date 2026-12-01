@@ -20,6 +20,13 @@
 pub enum PermissionStatus {
     Granted,
     Denied,
+    /// Never asked, so the prompt has not been spent yet.
+    ///
+    /// Only Input Monitoring reports this — IOKit has a three-state answer
+    /// where CoreGraphics has a bool. It is the difference between "show the
+    /// prompt" and "send them to System Settings", and collapsing it into
+    /// `Denied` is what made the first press do both at once.
+    Undetermined,
 }
 
 impl PermissionStatus {
@@ -54,13 +61,15 @@ pub fn request_screen_access() -> PermissionStatus {
 
 /// Reads the Input Monitoring grant without showing a prompt.
 ///
-/// `kIOHIDAccessTypeUnknown` — never asked — reads as denied: the tap gets no
-/// keys either way, and the answer that matters is whether to ask.
+/// All three answers, kept apart. For "may the tap read keys" the first two
+/// are the same — it gets nothing either way — but for "what should pressing
+/// Allow do" they are opposites: `Undetermined` means the prompt has never
+/// been shown, and `Denied` means it has and only System Settings is left.
 pub fn input_monitoring_status() -> PermissionStatus {
-    if unsafe { IOHIDCheckAccess(IOHID_REQUEST_LISTEN_EVENT) } == IOHID_ACCESS_GRANTED {
-        PermissionStatus::Granted
-    } else {
-        PermissionStatus::Denied
+    match unsafe { IOHIDCheckAccess(IOHID_REQUEST_LISTEN_EVENT) } {
+        IOHID_ACCESS_GRANTED => PermissionStatus::Granted,
+        IOHID_ACCESS_UNKNOWN => PermissionStatus::Undetermined,
+        _ => PermissionStatus::Denied,
     }
 }
 
@@ -69,7 +78,13 @@ pub fn input_monitoring_status() -> PermissionStatus {
 ///
 /// Like the Screen Recording prompt: shown at most once, and a grant does not
 /// reach a running process — the tap has to be made again by a process that
-/// started after it. Treat a `Denied` as "open Settings and restart".
+/// started after it.
+///
+/// **A `Denied` here does not mean the user said no.** The call returns before
+/// the prompt is answered, so the first press always reads as denied while its
+/// dialog is still on screen. Ask [`input_monitoring_status`] *first* and
+/// branch on `Undetermined`; treating this return as the whole answer is how
+/// System Settings came to be opened on top of the prompt.
 pub fn request_input_monitoring() -> PermissionStatus {
     if unsafe { IOHIDRequestAccess(IOHID_REQUEST_LISTEN_EVENT) } {
         PermissionStatus::Granted
@@ -83,6 +98,8 @@ pub fn request_input_monitoring() -> PermissionStatus {
 const IOHID_REQUEST_LISTEN_EVENT: u32 = 1;
 /// `kIOHIDAccessTypeGranted`. `Denied` is 1 and `Unknown` 2.
 const IOHID_ACCESS_GRANTED: u32 = 0;
+/// `kIOHIDAccessTypeUnknown`: the app has never asked.
+const IOHID_ACCESS_UNKNOWN: u32 = 2;
 
 unsafe extern "C" {
     fn CGPreflightScreenCaptureAccess() -> bool;
