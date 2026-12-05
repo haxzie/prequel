@@ -122,6 +122,8 @@ function makeFlow(
   const welcome = { closed: 0 };
   /** Escape: how often it was taken off the system, and given back. */
   const escape = { grabs: 0, releases: 0, press: null as (() => void) | null };
+  /** The pause chord, counted the same way. */
+  const pause = { grabs: 0, releases: 0, press: null as (() => void) | null };
   let stored: RecordingPreferences = { ...DEFAULT_PREFERENCES, ...preferences };
   const selection = {
     opened: 0,
@@ -248,6 +250,14 @@ function makeFlow(
       escape.releases += 1;
       escape.press = null;
     },
+    grabPause: (onPause) => {
+      pause.grabs += 1;
+      pause.press = onPause;
+    },
+    releasePause: () => {
+      pause.releases += 1;
+      pause.press = null;
+    },
   });
 
   return {
@@ -260,6 +270,7 @@ function makeFlow(
     welcome,
     dockCalls,
     escape,
+    pause,
     updateChecks,
     updates,
     preferences: () => stored,
@@ -1426,6 +1437,29 @@ describe("recording or a screenshot", () => {
     flow.setCaptureMode("photo");
 
     expect(selection.opened).toBe(0);
+  });
+});
+
+describe("the pause chord", () => {
+  it("is held for the length of a take and no longer", async () => {
+    const { flow, pause } = makeFlow();
+
+    // The bug as reported: Prequel in the menu bar, nothing recording, and
+    // Shift+Cmd+P gone from every editor on the machine.
+    flow.showDock();
+    expect(pause.grabs).toBe(0);
+
+    await flow.record();
+    expect(pause.grabs).toBe(1);
+
+    // A pause does not give it back — resuming is the other half of what the
+    // chord does, and letting go here would make the key work exactly once.
+    pause.press?.();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(pause.releases).toBe(0);
+
+    await flow.stop();
+    expect(pause.releases).toBe(1);
   });
 });
 

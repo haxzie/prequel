@@ -1,4 +1,6 @@
 /**
+ * The chords held only while they mean something, and when they are let go.
+ *
  * Escape is released by the very thing it triggers.
  *
  * The press cancels the picker, cancelling the picker closes the panel, and the
@@ -40,7 +42,8 @@ vi.mock("./system-hotkeys.js", () => ({
   restoreSystemHotkey: () => undefined,
 }));
 
-const { bindEscape, unbindEscape, teardownShortcuts } = await import("./shortcuts.js");
+const { applyShortcuts, bindEscape, bindPause, unbindEscape, unbindPause, teardownShortcuts } =
+  await import("./shortcuts.js");
 
 /** Lets everything queued for the next tick run. */
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -113,5 +116,75 @@ suite("Escape, while the picker is up", () => {
     await settle();
 
     expect(bound.has("Escape")).toBe(false);
+  });
+});
+
+/**
+ * ⇧⌘P was held from launch to quit.
+ *
+ * Which is the command palette in VS Code, Cursor and Sublime Text and a
+ * private window in Firefox — taken off all of them for as long as Prequel sat
+ * in the menu bar, with nothing to connect a dead key in an editor to a
+ * recorder that was not recording. The person who reported it had been through
+ * their keymap, their profiles, every extension and their other background apps
+ * before they found it in our source.
+ */
+suite("the pause chord", () => {
+  it("is not held when nothing is recording", async () => {
+    applyShortcuts("Shift+Cmd+5", { onToggle: () => undefined });
+    await settle();
+
+    // The whole bug: launching the app must not cost anybody this chord.
+    expect(bound.has("Shift+Cmd+P")).toBe(false);
+  });
+
+  it("is held for the length of a take and given back after it", async () => {
+    const onPause = vi.fn();
+
+    bindPause(onPause);
+    await settle();
+    expect(bound.has("Shift+Cmd+P")).toBe(true);
+
+    bound.get("Shift+Cmd+P")!();
+    expect(onPause).toHaveBeenCalledOnce();
+
+    unbindPause();
+    await settle();
+    expect(bound.has("Shift+Cmd+P")).toBe(false);
+  });
+
+  it("is never given back on the key handler's own stack", async () => {
+    // Stopping a take with the start/stop shortcut releases this one, so the
+    // release would otherwise run inside a hotkey callback macOS is still
+    // dispatching — the crash `wantEscape` was written for, on a second chord.
+    bindPause(() => unbindPause());
+    await settle();
+
+    calls.length = 0;
+    bound.get("Shift+Cmd+P")!();
+    expect(calls).toEqual([]);
+
+    await settle();
+    expect(calls).toEqual(["unregister Shift+Cmd+P"]);
+  });
+
+  it("does not disturb Escape, which is deferred through the same queue", async () => {
+    const onEscape = vi.fn();
+    const onPause = vi.fn();
+
+    bindEscape(onEscape);
+    bindPause(onPause);
+    await settle();
+
+    expect(bound.has("Escape")).toBe(true);
+    expect(bound.has("Shift+Cmd+P")).toBe(true);
+
+    // One of them going away leaves the other exactly as it was.
+    unbindPause();
+    await settle();
+
+    expect(bound.has("Escape")).toBe(true);
+    bound.get("Escape")!();
+    expect(onEscape).toHaveBeenCalledOnce();
   });
 });

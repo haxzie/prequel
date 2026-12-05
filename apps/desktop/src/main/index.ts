@@ -39,9 +39,11 @@ import { recoverInterruptedTakes } from "./recover.js";
 import {
   applyShortcuts,
   bindEscape,
+  bindPause,
   bindTeleprompterKeys,
   teardownShortcuts,
   unbindEscape,
+  unbindPause,
   unbindTeleprompterKeys,
 } from "./shortcuts.js";
 import { Teleprompter } from "./teleprompter/index.js";
@@ -318,6 +320,11 @@ void app.whenReady().then(() => {
         onEscape();
       }),
     releaseEscape: () => unbindEscape(),
+
+    // Bound for the length of a take rather than from launch, so ⇧⌘P belongs
+    // to whatever the user is recording the rest of the time.
+    grabPause: (onPause) => bindPause(onPause),
+    releasePause: () => unbindPause(),
   });
 
   registerIpc({ flow, selection, workspace, quickView, teleprompter: prompter });
@@ -545,7 +552,6 @@ void app.whenReady().then(() => {
 
   applyShortcuts(preferences.get().toggleShortcut, {
     onToggle: () => void flow?.toggleRecording(),
-    onPause: () => void flow?.togglePause(),
   });
 });
 

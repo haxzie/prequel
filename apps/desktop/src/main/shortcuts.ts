@@ -6,13 +6,19 @@
  * an owner, because rebinding is not "register the new chord" — it is
  * unregister, try, and put the old one back if the try failed.
  *
- * `register` returning `false` is the only signal macOS gives us that something
- * else already owns a combination. There is no way to ask *who*, so nothing
- * here pretends to know.
+ * **`register` returning `false` only means this process already holds the
+ * chord.** Measured, because the note here used to claim it was macOS telling
+ * us another app owned one: with a sibling process holding ⇧⌘P, a second
+ * `register` of it still returns `true`, while a second `register` in the same
+ * process returns `false`. Carbon hotkeys are not exclusive, so there is no
+ * answer here to "is anything else using this" — and nothing can ask *who*
+ * either. What a registration does do is take the chord off the focused app,
+ * which is why everything below is held for as long as it means something and
+ * no longer.
  *
- * It is not a signal the *system* owns one: a symbolic hotkey like ⇧⌘5 registers
- * perfectly and is then swallowed by the WindowServer on its way past. Those are
- * `system-hotkeys.ts`'s business, and `bind` goes through it first.
+ * It is not a signal the *system* owns one either: a symbolic hotkey like ⇧⌘5
+ * registers perfectly and is then swallowed by the WindowServer on its way past.
+ * Those are `system-hotkeys.ts`'s business, and `bind` goes through it first.
  */
 import { globalShortcut } from "electron";
 
@@ -23,14 +29,17 @@ import { claimSystemHotkey, restoreSystemHotkey } from "./system-hotkeys.js";
 
 type Handlers = {
   onToggle: () => void;
-  onPause: () => void;
 };
 
 let handlers: Handlers | null = null;
 let toggle: string | null = null;
 
 /**
- * Registers both shortcuts for the first time.
+ * Registers the start/stop shortcut for the first time.
+ *
+ * Only that one. Start/stop is the shortcut an app that is not recording has a
+ * reason to hold; everything else here is taken for exactly as long as it
+ * means something — see [`bindPause`].
  *
  * A toggle that will not register is logged and left unbound rather than
  * substituted — a shortcut that silently became a different chord is worse than
@@ -39,7 +48,6 @@ let toggle: string | null = null;
  */
 export function applyShortcuts(accelerator: string, next: Handlers): void {
   handlers = next;
-  globalShortcut.register(PAUSE_SHORTCUT, () => next.onPause());
 
   const wanted = normaliseAccelerator(accelerator);
   if (wanted && bind(wanted)) return;
@@ -66,7 +74,9 @@ export function setToggleShortcut(accelerator: string): boolean {
     return true;
   }
 
-  log("warn", `${wanted} is already taken; keeping ${previous ?? "nothing"}`);
+  // Our own, in practice: see the note at the top on what `false` means. It is
+  // not the "another app has this" check the message reads like.
+  log("warn", `${wanted} could not be registered; keeping ${previous ?? "nothing"}`);
   if (previous) bind(previous);
   return false;
 }
@@ -104,6 +114,33 @@ export function unbindTeleprompterKeys(): void {
   for (const chord of Object.values(TELEPROMPTER_SHORTCUTS)) globalShortcut.unregister(chord);
 }
 
+/**
+ * Takes the pause chord for as long as a take is running.
+ *
+ * It used to be held from launch to quit, and that is a global shortcut taken
+ * off every other app for the whole time Prequel sits in the menu bar. ⇧⌘P is
+ * the command palette in VS Code, Cursor and Sublime Text, and a private window
+ * in Firefox — so the key simply stopped working, in the editor, with nothing
+ * anywhere to connect it to a recorder that was not recording. The person who
+ * reported it had been through their keymap, their profiles, every extension
+ * and their other background apps first.
+ *
+ * Pausing is meaningless with nothing to pause, so the chord is now bound the
+ * way the prompter's keys and Escape are: for exactly as long as it does
+ * something. `syncPause` in `capture-flow.ts` owns the when.
+ *
+ * Deferred through [`want`] like Escape, and for the same reason: stopping a
+ * take with the start/stop shortcut releases this one, which would mean
+ * unregistering from inside a hotkey callback macOS is still dispatching.
+ */
+export function bindPause(onPause: () => void): void {
+  want(PAUSE_SHORTCUT, onPause, "pausing a take needs the panel's button");
+}
+
+export function unbindPause(): void {
+  want(PAUSE_SHORTCUT, null, "");
+}
+
 /** Escape, while a source picker is on screen. */
 const ESCAPE = "Escape";
 
@@ -121,58 +158,65 @@ const ESCAPE = "Escape";
  * which leaves the overlays' own handling as it was.
  */
 export function bindEscape(onEscape: () => void): void {
-  wantEscape(onEscape);
+  want(ESCAPE, onEscape, "the picker cancels only while it has the keyboard");
 }
 
 export function unbindEscape(): void {
-  wantEscape(null);
+  want(ESCAPE, null, "");
 }
 
 /**
- * What Escape should be bound to, and whether a change is already on its way.
+ * What each held-while-it-matters chord should be bound to, and whether a
+ * change is already on its way.
  *
  * **Nothing here touches `globalShortcut` on the key handler's own stack**, and
- * that is the whole reason this is not two one-line functions. Escape is
- * released by the very thing it triggers: the press cancels the picker, the
- * picker closing takes the panel with it, and `syncEscape` then gives the key
- * back — so `unregister` ran inside the callback Electron was in the middle of
- * dispatching. On macOS that unhooks the Carbon handler from inside its own
- * `NotifyKeyPressed`, and the browser process goes down with it.
+ * that is the whole reason this is not two one-line functions. Each of these
+ * chords is released by the very thing it triggers. Escape cancels the picker,
+ * the picker closing takes the panel with it, and `syncEscape` gives the key
+ * back; the start/stop chord ends a take, and `syncPause` gives the pause chord
+ * back. Either way `unregister` would run inside the callback Electron was in
+ * the middle of dispatching, and on macOS that unhooks the Carbon handler from
+ * inside its own `NotifyKeyPressed` — the browser process goes down with it.
  *
  * So the last thing asked for is remembered and applied a tick later, off that
- * stack. Several asks in one turn collapse to the last, which is also what the
- * panel wants: it syncs Escape on every change it emits.
+ * stack. Several asks for one chord in the same turn collapse to the last,
+ * which is also what the panel wants: it syncs both on every change it emits.
  */
-let escapeWanted: (() => void) | null = null;
-let escapeQueued = false;
+const wanted = new Map<string, { handler: (() => void) | null; missed: string }>();
+let queued = false;
 
-function wantEscape(onEscape: (() => void) | null): void {
-  escapeWanted = onEscape;
-  if (escapeQueued) return;
-  escapeQueued = true;
-  setImmediate(applyEscape);
+function want(accelerator: string, handler: (() => void) | null, missed: string): void {
+  wanted.set(accelerator, { handler, missed });
+  if (queued) return;
+  queued = true;
+  setImmediate(apply);
 }
 
-function applyEscape(): void {
-  escapeQueued = false;
-  const next = escapeWanted;
+function apply(): void {
+  queued = false;
+  // Drained before anything is registered, so a handler that asks again lands
+  // in the next flush rather than in the one it is running inside.
+  const pending = [...wanted];
+  wanted.clear();
 
-  // Always off first. Registering over an accelerator we already hold fails —
-  // the same rule `setToggleShortcut` is built around — and the callback is
-  // what changes between one picker and the next.
-  if (globalShortcut.isRegistered(ESCAPE)) globalShortcut.unregister(ESCAPE);
-  if (!next) return;
+  for (const [accelerator, { handler, missed }] of pending) {
+    // Always off first. Registering over an accelerator we already hold fails —
+    // the same rule `setToggleShortcut` is built around — and the callback is
+    // what changes between one picker and the next.
+    if (globalShortcut.isRegistered(accelerator)) globalShortcut.unregister(accelerator);
+    if (!handler) continue;
 
-  if (!globalShortcut.register(ESCAPE, next)) {
-    log("warn", "could not register Escape; the picker cancels only while it has the keyboard");
+    if (!globalShortcut.register(accelerator, handler)) {
+      log("warn", `could not register ${accelerator}; ${missed}`);
+    }
   }
 }
 
 export function teardownShortcuts(): void {
-  // Before the sweep, or a request still on its way back would put Escape
-  // on again a tick into the quit and leave the key held by a process that is
-  // going away. See `wantEscape`.
-  escapeWanted = null;
+  // Before the sweep, or a request still on its way back would put one of
+  // these on again a tick into the quit and leave a chord held by a process
+  // that is going away. See `want`.
+  wanted.clear();
   globalShortcut.unregisterAll();
   // An app that is not running has no business holding ⇧⌘5. Giving it back on
   // quit is also what keeps "Prequel was deleted and the screenshot toolbar

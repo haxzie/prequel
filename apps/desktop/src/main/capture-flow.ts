@@ -208,6 +208,19 @@ export interface CaptureFlowOptions {
    */
   grabEscape?: (onEscape: () => void) => void;
   releaseEscape?: () => void;
+
+  /**
+   * Takes the pause chord, and gives it back.
+   *
+   * Held for exactly as long as a take is running — see `syncPause`. It was
+   * held from launch to quit, which took ⇧⌘P off every other app for as long
+   * as Prequel was in the menu bar: the command palette in three editors and a
+   * private window in Firefox, broken by a recorder that was not recording.
+   *
+   * Injected rather than imported for the same reason as Escape above.
+   */
+  grabPause?: (onPause: () => void) => void;
+  releasePause?: () => void;
 }
 
 /**
@@ -291,6 +304,7 @@ export class CaptureFlow {
   private activeMode: ScreenMode | null = null;
   /** Whether Escape is currently ours. See `syncEscape`. */
   private escapeHeld = false;
+  private pauseHeld = false;
   private refreshing = false;
   /** Whether a shape scan is in flight. See `findShapes`. */
   private scanning = false;
@@ -1631,9 +1645,10 @@ export class CaptureFlow {
   }
 
   private emit(): void {
-    // Before the state goes out, so the key and the panel can never disagree:
+    // Before the state goes out, so the keys and the panel can never disagree:
     // every path that shows, hides, records or stops ends here.
     this.syncEscape();
+    this.syncPause();
     this.deps.onChange(this.state());
   }
 
@@ -1653,6 +1668,27 @@ export class CaptureFlow {
     this.escapeHeld = wanted;
     if (wanted) this.deps.grabEscape?.(() => this.escape());
     else this.deps.releaseEscape?.();
+  }
+
+  /**
+   * Keeps the pause chord in step with the take.
+   *
+   * The mirror image of `syncEscape`: ours while something is recording or
+   * paused, and nobody else's the rest of the time. Pausing is meaningless
+   * with nothing to pause, and a global chord held anyway is one taken off
+   * every other app for nothing — which is exactly what ⇧⌘P was, from launch
+   * to quit, for anybody who also uses an editor.
+   *
+   * A paused take still counts: resuming is the other half of what the chord
+   * does, and letting it go at the pause would mean the key worked once.
+   */
+  private syncPause(): void {
+    const wanted = this.deps.session.isBusy();
+    if (wanted === this.pauseHeld) return;
+
+    this.pauseHeld = wanted;
+    if (wanted) this.deps.grabPause?.(() => void this.togglePause());
+    else this.deps.releasePause?.();
   }
 
   /**
