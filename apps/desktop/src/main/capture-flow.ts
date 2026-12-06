@@ -219,8 +219,8 @@ export interface CaptureFlowOptions {
    *
    * Injected rather than imported for the same reason as Escape above.
    */
-  grabPause?: (onPause: () => void) => void;
-  releasePause?: () => void;
+  grabPause?: (accelerator: string, onPause: () => void) => void;
+  releasePause?: (accelerator: string) => void;
 }
 
 /**
@@ -304,7 +304,8 @@ export class CaptureFlow {
   private activeMode: ScreenMode | null = null;
   /** Whether Escape is currently ours. See `syncEscape`. */
   private escapeHeld = false;
-  private pauseHeld = false;
+  /** The pause chord currently taken off the system, or null if none is. */
+  private pauseHeld: string | null = null;
   private refreshing = false;
   /** Whether a shape scan is in flight. See `findShapes`. */
   private scanning = false;
@@ -1683,12 +1684,17 @@ export class CaptureFlow {
    * does, and letting it go at the pause would mean the key worked once.
    */
   private syncPause(): void {
-    const wanted = this.deps.session.isBusy();
+    // The chord itself, not merely whether one is held: `updatePreferences`
+    // ends in `emit` like everything else, so rebinding it during a take swaps
+    // the registration here with nothing else to arrange.
+    const wanted = this.deps.session.isBusy() ? this.deps.preferences.get().pauseShortcut : null;
     if (wanted === this.pauseHeld) return;
 
+    // Off first, and by the name it was taken under — `register` over a chord
+    // already held fails, and a rebind would otherwise leave the old one on.
+    if (this.pauseHeld) this.deps.releasePause?.(this.pauseHeld);
     this.pauseHeld = wanted;
-    if (wanted) this.deps.grabPause?.(() => void this.togglePause());
-    else this.deps.releasePause?.();
+    if (wanted) this.deps.grabPause?.(wanted, () => void this.togglePause());
   }
 
   /**

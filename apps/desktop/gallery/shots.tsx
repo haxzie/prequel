@@ -376,6 +376,21 @@ export const SHOTS: readonly Shot[] = [
     steps: [{ kind: "settle", ms: 300 }],
     clip: "frame",
   },
+  {
+    // The pane the pause chord was added to. Reached by pressing the tab
+    // rather than rendered on its own, so the shot covers the row sitting
+    // under the start/stop one at the real measure.
+    id: "settings-shortcuts",
+    frame: "workspace",
+    install: install(),
+    render: () => <Library section="settings" onSection={() => {}} onOpen={() => {}} />,
+    steps: [
+      { kind: "settle", ms: 300 },
+      { kind: "click", selector: "button", text: "Shortcuts" },
+      { kind: "settle", ms: 300 },
+    ],
+    clip: "frame",
+  },
 
   // ── The editor ────────────────────────────────────────────────────────────
   {

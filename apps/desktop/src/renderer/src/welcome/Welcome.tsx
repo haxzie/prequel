@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { formatAccelerator } from "../../../shared/accelerator";
 import type { AppInfo } from "../../../shared/contract";
-import { DEFAULT_PREFERENCES, PAUSE_SHORTCUT } from "../../../shared/contract";
+import { DEFAULT_PREFERENCES } from "../../../shared/contract";
 import { assetUrl } from "../../../shared/media-url";
 import { systemHotkeyFor } from "../../../shared/system-hotkeys";
 import { cn } from "../lib/cn";
@@ -307,7 +307,8 @@ function ReadyStep({ permissions }: { permissions: Permissions }) {
           </li>
         ) : null}
         <li>
-          <Chord keys={capsFor(PAUSE_SHORTCUT)} /> pauses and resumes without stopping the take.
+          <Chord keys={capsFor(DEFAULT_PREFERENCES.pauseShortcut)} /> pauses and resumes without
+          stopping the take.
         </li>
         <li>Stop, and the editor opens on what you just recorded.</li>
       </ul>

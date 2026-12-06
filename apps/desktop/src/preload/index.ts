@@ -159,6 +159,8 @@ const api = {
      */
     setShortcut: (accelerator: string): Promise<IpcResult<string>> =>
       ipcRenderer.invoke(IPC_CHANNELS.setShortcut, accelerator),
+    setPauseShortcut: (accelerator: string): Promise<IpcResult<string>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.setPauseShortcut, accelerator),
   },
 
   dock: {

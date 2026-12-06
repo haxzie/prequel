@@ -169,6 +169,10 @@ export function createBridge(overrides: Partial<Fixtures> = {}): Bridge {
         void dock({ preferences: { ...state.dock.preferences, toggleShortcut: accelerator } });
         return ok(accelerator);
       },
+      setPauseShortcut: (accelerator) => {
+        void dock({ preferences: { ...state.dock.preferences, pauseShortcut: accelerator } });
+        return ok(accelerator);
+      },
     },
 
     dock: {

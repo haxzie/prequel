@@ -208,6 +208,29 @@ export interface RecordingPreferences {
    * or the app quits — `main/system-hotkeys.ts` is where that happens and why.
    */
   toggleShortcut: string;
+  /**
+   * Pause and resume, while a take is running.
+   *
+   * Stored and spelled the same way as `toggleShortcut`, and rebindable for the
+   * same reason.
+   *
+   * **The default has three modifiers on purpose.** It was ⇧⌘P, which is the
+   * command palette in VS Code, Cursor, Sublime Text and Zed and a private
+   * window in Firefox — so Prequel broke that key in the one application its
+   * users are most likely to be recording, and the person who reported it had
+   * been through their keymap, their profiles and every extension first.
+   *
+   * ⌃⇧⌘ and a letter is close to unclaimed: the only chords macOS puts in that
+   * space are ⌃⇧⌘3 and ⌃⇧⌘4, which are digits. ⌃⌥ was the obvious alternative
+   * and is worse — it is VoiceOver's own modifier, so a chord there is taken
+   * from every VoiceOver user rather than from one editor.
+   *
+   * None of this can be checked. `globalShortcut.register` reports only
+   * whether *this* process holds a chord, never another app — see the note at
+   * the top of `main/shortcuts.ts` — so the real protection is that it is held
+   * for the length of a take and can be moved.
+   */
+  pauseShortcut: string;
   /** Seconds counted down before capture starts. Zero begins immediately. */
   countdown: number;
   /**
@@ -293,6 +316,7 @@ export const DEFAULT_PREFERENCES: RecordingPreferences = {
   losslessSystemAudio: false,
   cameraPosition: null,
   toggleShortcut: "Shift+Cmd+5",
+  pauseShortcut: "Ctrl+Shift+Cmd+P",
   countdown: 3,
   saveDirectory: null,
   afterRecording: "editor",
@@ -456,16 +480,6 @@ export const TELEPROMPTER_SHORTCUTS = {
   pause: "Ctrl+Alt+Space",
   top: "Ctrl+Alt+0",
 } as const;
-
-/**
- * Pause and resume. The one global chord that is not rebindable.
- *
- * Here for the reason the prompter's keys are: the welcome flow draws it. It
- * was spelled out there as three caps in the order they were typed, which put
- * ⌘⇧P beside a ⇧⌘5 built from `formatAccelerator` — the same chord written two
- * ways on one screen. Drawn from here, both go through the ordering macOS uses.
- */
-export const PAUSE_SHORTCUT = "Shift+Cmd+P";
 
 export interface MediaDevice {
   deviceId: string;
@@ -645,6 +659,7 @@ export const IPC_CHANNELS = {
   loginItemChanged: "app:loginItemChanged",
   /** Renderer → main: rebind the global start/stop chord. */
   setShortcut: "shortcut:set",
+  setPauseShortcut: "shortcut:set-pause",
   /** Renderer → main: stop the recording and delete it. */
   sessionDiscard: "session:discard",
   /** Quits and comes back, which is what a new Screen Recording grant needs. */

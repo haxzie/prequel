@@ -323,8 +323,8 @@ void app.whenReady().then(() => {
 
     // Bound for the length of a take rather than from launch, so ⇧⌘P belongs
     // to whatever the user is recording the rest of the time.
-    grabPause: (onPause) => bindPause(onPause),
-    releasePause: () => unbindPause(),
+    grabPause: (accelerator, onPause) => bindPause(accelerator, onPause),
+    releasePause: (accelerator) => unbindPause(accelerator),
   });
 
   registerIpc({ flow, selection, workspace, quickView, teleprompter: prompter });

@@ -23,7 +23,7 @@
 import { globalShortcut } from "electron";
 
 import { isBindable, normaliseAccelerator } from "../shared/accelerator.js";
-import { PAUSE_SHORTCUT, TELEPROMPTER_SHORTCUTS } from "../shared/contract.js";
+import { TELEPROMPTER_SHORTCUTS } from "../shared/contract.js";
 import { log } from "./log.js";
 import { claimSystemHotkey, restoreSystemHotkey } from "./system-hotkeys.js";
 
@@ -133,12 +133,20 @@ export function unbindTeleprompterKeys(): void {
  * take with the start/stop shortcut releases this one, which would mean
  * unregistering from inside a hotkey callback macOS is still dispatching.
  */
-export function bindPause(onPause: () => void): void {
-  want(PAUSE_SHORTCUT, onPause, "pausing a take needs the panel's button");
+export function bindPause(accelerator: string, onPause: () => void): void {
+  want(accelerator, onPause, "pausing a take needs the panel's button");
 }
 
-export function unbindPause(): void {
-  want(PAUSE_SHORTCUT, null, "");
+/**
+ * Takes the chord back by name rather than from memory here.
+ *
+ * `syncPause` already holds which one it took, and a second copy of that in
+ * this module is a second thing to get wrong when somebody rebinds mid-take:
+ * the chord let go has to be the chord taken, not whatever the preference says
+ * now.
+ */
+export function unbindPause(accelerator: string): void {
+  want(accelerator, null, "");
 }
 
 /** Escape, while a source picker is on screen. */

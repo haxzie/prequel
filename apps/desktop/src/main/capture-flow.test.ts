@@ -122,8 +122,14 @@ function makeFlow(
   const welcome = { closed: 0 };
   /** Escape: how often it was taken off the system, and given back. */
   const escape = { grabs: 0, releases: 0, press: null as (() => void) | null };
-  /** The pause chord, counted the same way. */
-  const pause = { grabs: 0, releases: 0, press: null as (() => void) | null };
+  /** The pause chord, counted the same way, plus which chord was taken. */
+  const pause = {
+    grabs: 0,
+    releases: 0,
+    chord: null as string | null,
+    released: [] as string[],
+    press: null as (() => void) | null,
+  };
   let stored: RecordingPreferences = { ...DEFAULT_PREFERENCES, ...preferences };
   const selection = {
     opened: 0,
@@ -250,12 +256,14 @@ function makeFlow(
       escape.releases += 1;
       escape.press = null;
     },
-    grabPause: (onPause) => {
+    grabPause: (accelerator, onPause) => {
       pause.grabs += 1;
+      pause.chord = accelerator;
       pause.press = onPause;
     },
-    releasePause: () => {
+    releasePause: (accelerator) => {
       pause.releases += 1;
+      pause.released.push(accelerator);
       pause.press = null;
     },
   });
@@ -1445,7 +1453,7 @@ describe("the pause chord", () => {
     const { flow, pause } = makeFlow();
 
     // The bug as reported: Prequel in the menu bar, nothing recording, and
-    // Shift+Cmd+P gone from every editor on the machine.
+    // the pause chord gone from every other app on the machine.
     flow.showDock();
     expect(pause.grabs).toBe(0);
 
@@ -1460,6 +1468,23 @@ describe("the pause chord", () => {
 
     await flow.stop();
     expect(pause.releases).toBe(1);
+    expect(pause.released).toEqual([DEFAULT_PREFERENCES.pauseShortcut]);
+  });
+
+  it("is the chord that is stored, and swaps when that changes mid-take", async () => {
+    const { flow, pause } = makeFlow();
+
+    await flow.record();
+    expect(pause.chord).toBe(DEFAULT_PREFERENCES.pauseShortcut);
+
+    // Rebinding while a take runs: `updatePreferences` ends in the same emit
+    // every other change does, so the registration follows with nothing else
+    // to arrange — and the chord given back is the one that was taken.
+    flow.updatePreferences({ pauseShortcut: "Ctrl+Alt+P" });
+
+    expect(pause.released).toEqual([DEFAULT_PREFERENCES.pauseShortcut]);
+    expect(pause.chord).toBe("Ctrl+Alt+P");
+    expect(pause.grabs).toBe(2);
   });
 });
 

@@ -203,6 +203,31 @@ export function registerIpc({
     return { ok: true, value: stored.preferences.toggleShortcut } satisfies IpcResult<string>;
   });
 
+  /**
+   * Rebind the pause chord.
+   *
+   * Nothing is registered here, unlike the start/stop handler above: the chord
+   * is only held while a take is running, and `syncPause` picks the stored
+   * value up on the next emit — which `updatePreferences` is. So this stores
+   * and the flow binds, including mid-take.
+   *
+   * No "already taken" branch either, and not an omission. `register` tells us
+   * only whether *this* process holds a chord, never whether another app does
+   * — see the note at the top of `shortcuts.ts` — so a refusal here could only
+   * ever be invented.
+   */
+  ipcMain.handle(IPC_CHANNELS.setPauseShortcut, (_event, accelerator: string) => {
+    if (!isBindable(accelerator)) {
+      return {
+        ok: false,
+        code: "SHORTCUT_UNBINDABLE",
+        message: "Use at least one of Command, Control or Option.",
+      } satisfies IpcResult<never>;
+    }
+    const stored = flow.updatePreferences({ pauseShortcut: accelerator });
+    return { ok: true, value: stored.preferences.pauseShortcut } satisfies IpcResult<string>;
+  });
+
   ipcMain.handle(IPC_CHANNELS.setLoginItem, (_event, enabled: boolean) => {
     setOpensAtLogin(enabled);
     return loginItemState();

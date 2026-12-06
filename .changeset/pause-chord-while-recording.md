@@ -2,4 +2,4 @@
 "@prequel/desktop": patch
 ---
 
-Shift+Cmd+P works in your other apps again, and Prequel only takes it while a recording is running.
+Shift+Cmd+P is left alone now: pause and resume has moved, and its shortcut is held only while a recording is running.

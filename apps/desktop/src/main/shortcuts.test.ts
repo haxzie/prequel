@@ -11,6 +11,8 @@
  */
 import { beforeEach, describe as suite, expect, it, vi } from "vitest";
 
+import { DEFAULT_PREFERENCES } from "../shared/contract.js";
+
 /** Every call `globalShortcut` saw, in order. */
 const calls: string[] = [];
 /** What is registered, and to what. */
@@ -134,21 +136,22 @@ suite("the pause chord", () => {
     applyShortcuts("Shift+Cmd+5", { onToggle: () => undefined });
     await settle();
 
-    // The whole bug: launching the app must not cost anybody this chord.
-    expect(bound.has("Shift+Cmd+P")).toBe(false);
+    // The whole bug: launching the app must not cost anybody this chord,
+    // whichever one it is by then.
+    expect(bound.has(DEFAULT_PREFERENCES.pauseShortcut)).toBe(false);
   });
 
   it("is held for the length of a take and given back after it", async () => {
     const onPause = vi.fn();
 
-    bindPause(onPause);
+    bindPause("Shift+Cmd+P", onPause);
     await settle();
     expect(bound.has("Shift+Cmd+P")).toBe(true);
 
     bound.get("Shift+Cmd+P")!();
     expect(onPause).toHaveBeenCalledOnce();
 
-    unbindPause();
+    unbindPause("Shift+Cmd+P");
     await settle();
     expect(bound.has("Shift+Cmd+P")).toBe(false);
   });
@@ -157,7 +160,7 @@ suite("the pause chord", () => {
     // Stopping a take with the start/stop shortcut releases this one, so the
     // release would otherwise run inside a hotkey callback macOS is still
     // dispatching — the crash `wantEscape` was written for, on a second chord.
-    bindPause(() => unbindPause());
+    bindPause("Shift+Cmd+P", () => unbindPause("Shift+Cmd+P"));
     await settle();
 
     calls.length = 0;
@@ -173,18 +176,41 @@ suite("the pause chord", () => {
     const onPause = vi.fn();
 
     bindEscape(onEscape);
-    bindPause(onPause);
+    bindPause("Shift+Cmd+P", onPause);
     await settle();
 
     expect(bound.has("Escape")).toBe(true);
     expect(bound.has("Shift+Cmd+P")).toBe(true);
 
     // One of them going away leaves the other exactly as it was.
-    unbindPause();
+    unbindPause("Shift+Cmd+P");
     await settle();
 
     expect(bound.has("Escape")).toBe(true);
     bound.get("Escape")!();
     expect(onEscape).toHaveBeenCalledOnce();
+  });
+});
+
+/**
+ * Rebinding the pause chord during a take.
+ *
+ * `syncPause` holds which chord it took and hands that back, rather than
+ * whatever the preference says by then — otherwise a rebind mid-recording
+ * releases the new chord, which was never registered, and leaves the old one
+ * held until quit. Which is the bug this whole area is about, with an extra
+ * step.
+ */
+suite("rebinding the pause chord", () => {
+  it("gives back the chord that was taken, not the one now stored", async () => {
+    bindPause("Shift+Cmd+P", () => undefined);
+    await settle();
+
+    unbindPause("Shift+Cmd+P");
+    bindPause("Ctrl+Alt+P", () => undefined);
+    await settle();
+
+    expect(bound.has("Shift+Cmd+P")).toBe(false);
+    expect(bound.has("Ctrl+Alt+P")).toBe(true);
   });
 });

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { AfterRecording, UpdateStatus } from "../../../shared/contract";
 import { TELEPROMPTER_SHORTCUTS } from "../../../shared/contract";
 import { systemHotkeyFor } from "../../../shared/system-hotkeys";
-import { Field, Section } from "../editor/controls/Field";
+import { Section } from "../editor/controls/Field";
 import { cn } from "../lib/cn";
 import { PANE_HEADROOM, PaneHeader } from "../workspace/PaneHeader";
 import { AppIcon, GeneralIcon, PermissionsIcon, RecordingIcon, ShortcutsIcon } from "./icons";
@@ -100,7 +100,10 @@ export function SettingsPane() {
               ) : group === "recording" ? (
                 <Recording preferences={preferences} set={set} />
               ) : group === "shortcuts" ? (
-                <Shortcuts accelerator={preferences.toggleShortcut} />
+                <Shortcuts
+                  accelerator={preferences.toggleShortcut}
+                  pause={preferences.pauseShortcut}
+                />
               ) : (
                 <PermissionsSection />
               )}
@@ -162,6 +165,71 @@ const AFTER_RECORDING: { value: AfterRecording; label: string }[] = [
   { value: "nothing", label: "Do nothing" },
 ];
 
+/**
+ * One setting: what it is on the left, the control on the right.
+ *
+ * The paragraph under every control is gone. Each switch in here had one, and
+ * a pane of six switches read as an essay with controls down the margin — the
+ * caveat worth keeping fits on the line under the label, and the ones that did
+ * not fit were explaining the feature rather than the setting.
+ *
+ * `hint` is one line. If it needs two it is documentation, and this window is
+ * not where documentation goes.
+ */
+function Row({
+  label,
+  hint,
+  stack,
+  children,
+}: {
+  label: string;
+  hint?: ReactNode;
+  /**
+   * Put the control under the label rather than beside it.
+   *
+   * For the segmented controls, which are four options wide and leave no room
+   * for a name on their line. Still a row in the same card: the alternative was
+   * leaving those two outside it, and a pane whose first group is the only one
+   * not in a card reads as the one that was forgotten.
+   */
+  stack?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <li
+      className={cn(
+        "border-b border-white/7 px-3.5 py-3 last:border-b-0",
+        stack ? "flex flex-col gap-2" : "flex items-start justify-between gap-4",
+      )}
+    >
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-[11px] text-editor-fg">{label}</span>
+        {hint ? (
+          <span className="text-[11px] leading-relaxed text-editor-muted">{hint}</span>
+        ) : null}
+      </div>
+      {children ? (
+        <div className={stack ? undefined : "flex-none self-center"}>{children}</div>
+      ) : null}
+    </li>
+  );
+}
+
+/**
+ * Rows as one card, drawn the way `PermissionList` draws its own.
+ *
+ * Deliberately the same shape: these panes sit behind one sidebar and a list
+ * of settings that looks nothing like the list of permissions beside it reads
+ * as two windows.
+ */
+function Rows({ children }: { children: ReactNode }) {
+  return (
+    <ul className="flex flex-col overflow-hidden rounded-xl border border-white/7 bg-white/[0.04]">
+      {children}
+    </ul>
+  );
+}
+
 function General({ preferences, set }: PaneProps) {
   const [openAtLogin, setOpenAtLogin] = useState<boolean | null>(null);
 
@@ -181,27 +249,29 @@ function General({ preferences, set }: PaneProps) {
   return (
     <>
       <Section title="General">
-        <Field label="Open Prequel at login" inline>
-          <Toggle
-            value={openAtLogin ?? false}
-            // `null` is main saying there is nothing here to switch: a
-            // development build has no app bundle to register, so the switch is
-            // shown unavailable rather than accepting a press and quietly
-            // springing back, which is what it used to do.
-            disabled={openAtLogin === null}
-            title={
-              openAtLogin === null
-                ? "Only an installed copy of Prequel can open at login"
-                : undefined
-            }
-            onChange={(enabled) => {
-              // Answer with what macOS ended up with, not what was asked: under
-              // `pnpm dev` there is no bundle to register and the switch must
-              // not claim otherwise.
-              void window.prequel.loginItem.set(enabled).then(setOpenAtLogin);
-            }}
-          />
-        </Field>
+        <Rows>
+          <Row label="Open Prequel at login">
+            <Toggle
+              value={openAtLogin ?? false}
+              // `null` is main saying there is nothing here to switch: a
+              // development build has no app bundle to register, so the switch is
+              // shown unavailable rather than accepting a press and quietly
+              // springing back, which is what it used to do.
+              disabled={openAtLogin === null}
+              title={
+                openAtLogin === null
+                  ? "Only an installed copy of Prequel can open at login"
+                  : undefined
+              }
+              onChange={(enabled) => {
+                // Answer with what macOS ended up with, not what was asked: under
+                // `pnpm dev` there is no bundle to register and the switch must
+                // not claim otherwise.
+                void window.prequel.loginItem.set(enabled).then(setOpenAtLogin);
+              }}
+            />
+          </Row>
+        </Rows>
       </Section>
 
       <Version />
@@ -227,24 +297,24 @@ function Version() {
 
   return (
     <Section title="Updates">
-      <div className="flex items-center justify-between">
-        <span className="text-[11px] text-editor-muted">Version {update.current}</span>
-
-        <button
-          type="button"
-          className="rounded-md border border-editor-line px-2.5 py-1 text-[11px] text-editor-muted hover:text-editor-fg disabled:opacity-40"
-          disabled={update.status === "checking" || update.status === "downloading"}
-          onClick={() => {
-            // Checked from here, shown over there: the result needs release notes
-            // and a progress bar, and this pane is a list of switches.
-            void window.prequel.update.check().then((state) => {
-              if (state.status !== "idle") void window.prequel.update.open();
-            });
-          }}
-        >
-          {updateLabel(update.status)}
-        </button>
-      </div>
+      <Rows>
+        <Row label={`Version ${update.current}`}>
+          <button
+            type="button"
+            className="rounded-md border border-editor-line px-2.5 py-1 text-[11px] text-editor-muted hover:text-editor-fg disabled:opacity-40"
+            disabled={update.status === "checking" || update.status === "downloading"}
+            onClick={() => {
+              // Checked from here, shown over there: the result needs release notes
+              // and a progress bar, and this pane is a list of switches.
+              void window.prequel.update.check().then((state) => {
+                if (state.status !== "idle") void window.prequel.update.open();
+              });
+            }}
+          >
+            {updateLabel(update.status)}
+          </button>
+        </Row>
+      </Rows>
     </Section>
   );
 }
@@ -269,120 +339,128 @@ function Recording({ preferences, set }: PaneProps) {
   return (
     <>
       <Section title="Recording">
-        <Field label="Countdown before recording">
-          <Segmented
-            value={String(preferences.countdown)}
-            options={[
-              { value: "0", label: "Off" },
-              { value: "3", label: "3s" },
-              { value: "5", label: "5s" },
-              { value: "10", label: "10s" },
-            ]}
-            onChange={(value) => set({ countdown: Number(value) })}
-          />
-        </Field>
+        <Rows>
+          <Row label="Countdown before recording" stack>
+            <Segmented
+              value={String(preferences.countdown)}
+              options={[
+                { value: "0", label: "Off" },
+                { value: "3", label: "3s" },
+                { value: "5", label: "5s" },
+                { value: "10", label: "10s" },
+              ]}
+              onChange={(value) => set({ countdown: Number(value) })}
+            />
+          </Row>
 
-        {/* Beside the countdown, not under General where it used to sit. The
+          {/* Beside the countdown, not under General where it used to sit. The
             two are one question asked twice — what happens before a take, and
             what happens after it — and the previous sidebar put them on
             separate screens. */}
-        <Field label="When a recording stops">
-          <Segmented
-            value={preferences.afterRecording}
-            options={AFTER_RECORDING}
-            onChange={(value) => set({ afterRecording: value })}
-          />
-        </Field>
+          <Row label="When a recording stops" stack>
+            <Segmented
+              value={preferences.afterRecording}
+              options={AFTER_RECORDING}
+              onChange={(value) => set({ afterRecording: value })}
+            />
+          </Row>
+        </Rows>
       </Section>
 
       <Section title="Audio">
-        <Field label="Record system audio losslessly" inline>
-          <Toggle
-            value={preferences.losslessSystemAudio}
-            onChange={(losslessSystemAudio) => set({ losslessSystemAudio })}
-          />
-        </Field>
-        <p className="text-[11px] leading-relaxed text-editor-muted">
-          Keeps what the Mac is playing exactly as it sounded. Worth it for music, less so for
-          voices and app sounds. That track takes about five times the space; off compresses it.
-        </p>
+        <Rows>
+          <Row
+            label="Record system audio losslessly"
+            hint="Exactly as it sounded, at about five times the size."
+          >
+            <Toggle
+              value={preferences.losslessSystemAudio}
+              onChange={(losslessSystemAudio) => set({ losslessSystemAudio })}
+            />
+          </Row>
+        </Rows>
       </Section>
 
       <Section title="Keyboard">
-        <Field label="Note when keys are pressed" inline>
-          <Toggle
-            value={preferences.captureKeys}
-            onChange={(captureKeys) => set({ captureKeys })}
-          />
-        </Field>
+        <Rows>
+          <Row label="Note when keys are pressed" hint="What kind of key, never which one.">
+            <Toggle
+              value={preferences.captureKeys}
+              onChange={(captureKeys) => set({ captureKeys })}
+            />
+          </Row>
+          <Row
+            label="Note the shortcuts you press"
+            hint="Only keys held with Command, Control or Option."
+          >
+            <Toggle
+              value={preferences.captureShortcuts}
+              onChange={(captureShortcuts) => set({ captureShortcuts })}
+            />
+          </Row>
+        </Rows>
+        {/* The one line of the three paragraphs that was not about the
+            feature. It answers the question somebody actually arrives with,
+            and it is true whichever way both switches are set. */}
         <p className="text-[11px] leading-relaxed text-editor-muted">
-          Each press is kept as a moment and whether it was a letter, the space bar, Return, Delete
-          or a modifier — never which letter. This is what the editor's typing sounds are made from.
-          Off keeps only the rough stretches of typing the pointer hides behind. Passwords are never
-          seen either way: macOS keeps them from every app while you type one.
-        </p>
-
-        <Field label="Note the shortcuts you press" inline>
-          <Toggle
-            value={preferences.captureShortcuts}
-            onChange={(captureShortcuts) => set({ captureShortcuts })}
-          />
-        </Field>
-        <p className="text-[11px] leading-relaxed text-editor-muted">
-          Shortcuts only — a key held with Command, Control or Option. ⌘V is noted; what you type is
-          not, with or without Shift, in a document or anywhere else. The editor can show them on
-          the video, under Cursor. Off keeps no record of which keys you pressed at all.
+          Passwords are never seen either way — macOS hides them from every app while you type one.
         </p>
       </Section>
     </>
   );
 }
 
-function Shortcuts({ accelerator }: { accelerator: string }) {
+function Shortcuts({ accelerator, pause }: { accelerator: string; pause: string }) {
   // The default, ⇧⌘5, is one macOS keeps for itself, and Prequel switches the
   // system's off to hold it. That is a Mac-wide setting changed on someone's
-  // behalf, so it is said out loud here — along with the way back, which is
-  // simply choosing another chord.
+  // behalf, so it is said out loud — on the row it belongs to rather than as a
+  // paragraph under the pane, which is where it had drifted.
   const taken = systemHotkeyFor(accelerator);
 
   return (
     <Section title="Shortcuts" id="shortcuts">
-      {/* Not `Field inline`: the control grows a second row when it is
-          explaining a refusal, and `inline` centres the label against it. */}
-      <div className="flex items-start justify-between gap-4">
-        <span className="pt-1.5 text-[11px] text-editor-muted">Start and stop recording</span>
-        <ShortcutField
-          accelerator={accelerator}
-          onChange={async (chord) => {
-            const result = await window.prequel.settings.setShortcut(chord);
-            return result.ok ? { ok: true } : { ok: false, message: result.message };
-          }}
-        />
-      </div>
-      <p className="text-[11px] leading-relaxed text-editor-muted">
-        Works while any application is focused. One key does both jobs: it begins a recording, and
-        stops the one already running.
-      </p>
+      <Rows>
+        <Row
+          label="Start and stop recording"
+          hint={taken ? `Borrowed from ${taken.owner}.` : undefined}
+        >
+          <ShortcutField
+            accelerator={accelerator}
+            onChange={async (chord) => {
+              const result = await window.prequel.settings.setShortcut(chord);
+              return result.ok ? { ok: true } : { ok: false, message: result.message };
+            }}
+          />
+        </Row>
 
-      {taken ? (
-        <p className="text-[11px] leading-relaxed text-editor-muted">
-          macOS gives <Keycaps accelerator={taken.chord} muted /> to {taken.owner}. Prequel has it
-          instead. Choose another shortcut, or quit Prequel, and macOS takes it back.
-        </p>
-      ) : null}
+        <Row label="Pause and resume" hint="Taken only while a recording is running.">
+          <ShortcutField
+            accelerator={pause}
+            onChange={async (chord) => {
+              const result = await window.prequel.settings.setPauseShortcut(chord);
+              return result.ok ? { ok: true } : { ok: false, message: result.message };
+            }}
+          />
+        </Row>
+      </Rows>
+
+      <p className="text-[11px] leading-relaxed text-editor-muted">
+        Both work while any application is focused.
+      </p>
 
       {/* Read-only: these are taken from the app in front only while the
           island is showing, and a chord that moves a prompter is not one
           anybody rebinds. Listed so they can be found at all — the island's
           footer has room for a hint, not a table. */}
-      <div className="mt-2 flex flex-col gap-2">
+      <div className="mt-3 flex flex-col gap-2">
         <span className="text-[11px] text-editor-muted">While the teleprompter is showing</span>
-        {PROMPTER_KEYS.map(({ chord, label }) => (
-          <div key={chord} className="flex items-center justify-between gap-4">
-            <span className="text-[11px] text-editor-muted">{label}</span>
-            <Keycaps accelerator={chord} />
-          </div>
-        ))}
+        <Rows>
+          {PROMPTER_KEYS.map(({ chord, label }) => (
+            <Row key={chord} label={label}>
+              <Keycaps accelerator={chord} />
+            </Row>
+          ))}
+        </Rows>
       </div>
     </Section>
   );
@@ -391,6 +469,6 @@ function Shortcuts({ accelerator }: { accelerator: string }) {
 const PROMPTER_KEYS: { chord: string; label: string }[] = [
   { chord: TELEPROMPTER_SHORTCUTS.previous, label: "Back a sentence" },
   { chord: TELEPROMPTER_SHORTCUTS.next, label: "On a sentence" },
-  { chord: TELEPROMPTER_SHORTCUTS.pause, label: "Pause and resume" },
+  { chord: TELEPROMPTER_SHORTCUTS.pause, label: "Pause the scroll" },
   { chord: TELEPROMPTER_SHORTCUTS.top, label: "Back to the top" },
 ];

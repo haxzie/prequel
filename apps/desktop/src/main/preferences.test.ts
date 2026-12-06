@@ -92,6 +92,29 @@ describe("Preferences", () => {
     expect(new Preferences(file).get().toggleShortcut).toBe(DEFAULT_PREFERENCES.toggleShortcut);
   });
 
+  it("holds the pause chord to the same rules as the toggle", () => {
+    // Both are chords somebody can rebind, so both are stored in one spelling
+    // and both fall back rather than keeping something unbindable.
+    const file = freshFile();
+    writeFileSync(file, JSON.stringify({ pauseShortcut: "Command+Shift+K" }));
+    expect(new Preferences(file).get().pauseShortcut).toBe("Shift+Cmd+K");
+
+    const broken = freshFile();
+    writeFileSync(broken, JSON.stringify({ pauseShortcut: "Shift" }));
+    expect(new Preferences(broken).get().pauseShortcut).toBe(DEFAULT_PREFERENCES.pauseShortcut);
+  });
+
+  it("ships defaults that survive their own sanitiser", () => {
+    // Both chords go through `normaliseAccelerator` on every read, so a
+    // default spelled any other way would be rewritten the first time anything
+    // is saved — and the stored value would stop matching the constant every
+    // surface draws from.
+    const fresh = new Preferences(freshFile()).get();
+
+    expect(fresh.toggleShortcut).toBe(DEFAULT_PREFERENCES.toggleShortcut);
+    expect(fresh.pauseShortcut).toBe(DEFAULT_PREFERENCES.pauseShortcut);
+  });
+
   it("clamps a countdown that would never end", () => {
     const file = freshFile();
     writeFileSync(file, JSON.stringify({ countdown: 9000 }));

@@ -118,6 +118,10 @@ function sanitise(value: Partial<RecordingPreferences>): RecordingPreferences {
       (typeof value.toggleShortcut === "string"
         ? normaliseAccelerator(value.toggleShortcut)
         : null) ?? DEFAULT_PREFERENCES.toggleShortcut,
+    pauseShortcut:
+      (typeof value.pauseShortcut === "string"
+        ? normaliseAccelerator(value.pauseShortcut)
+        : null) ?? DEFAULT_PREFERENCES.pauseShortcut,
     countdown: countdown(value.countdown),
     saveDirectory: typeof value.saveDirectory === "string" ? value.saveDirectory : null,
     afterRecording: AFTER_RECORDING.includes(value.afterRecording as AfterRecording)
