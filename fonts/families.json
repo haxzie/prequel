@@ -1,9 +1,21 @@
 {
   "categories": [
-    { "id": "sans", "label": "Sans" },
-    { "id": "serif", "label": "Serif" },
-    { "id": "display", "label": "Display" },
-    { "id": "mono", "label": "Mono" }
+    {
+      "id": "sans",
+      "label": "Sans"
+    },
+    {
+      "id": "serif",
+      "label": "Serif"
+    },
+    {
+      "id": "display",
+      "label": "Display"
+    },
+    {
+      "id": "mono",
+      "label": "Mono"
+    }
   ],
   "families": [
     {
@@ -13,13 +25,34 @@
       "category": "sans",
       "licence": "OFL-1.1",
       "variants": [
-        { "weight": 400, "italic": false },
-        { "weight": 500, "italic": false },
-        { "weight": 600, "italic": false },
-        { "weight": 700, "italic": false },
-        { "weight": 800, "italic": false },
-        { "weight": 400, "italic": true },
-        { "weight": 600, "italic": true }
+        {
+          "weight": 400,
+          "italic": false
+        },
+        {
+          "weight": 500,
+          "italic": false
+        },
+        {
+          "weight": 600,
+          "italic": false
+        },
+        {
+          "weight": 700,
+          "italic": false
+        },
+        {
+          "weight": 800,
+          "italic": false
+        },
+        {
+          "weight": 400,
+          "italic": true
+        },
+        {
+          "weight": 600,
+          "italic": true
+        }
       ]
     },
     {
@@ -29,10 +62,68 @@
       "category": "sans",
       "licence": "OFL-1.1",
       "variants": [
-        { "weight": 400, "italic": false },
-        { "weight": 500, "italic": false },
-        { "weight": 700, "italic": false },
-        { "weight": 800, "italic": false }
+        {
+          "weight": 400,
+          "italic": false
+        },
+        {
+          "weight": 500,
+          "italic": false
+        },
+        {
+          "weight": 700,
+          "italic": false
+        },
+        {
+          "weight": 800,
+          "italic": false
+        }
+      ]
+    },
+    {
+      "id": "dm-sans",
+      "label": "DM Sans",
+      "google": "DM Sans",
+      "category": "sans",
+      "licence": "OFL-1.1",
+      "variants": [
+        {
+          "weight": 400,
+          "italic": false
+        },
+        {
+          "weight": 500,
+          "italic": false
+        },
+        {
+          "weight": 700,
+          "italic": false
+        },
+        {
+          "weight": 400,
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "space-grotesk",
+      "label": "Space Grotesk",
+      "google": "Space Grotesk",
+      "category": "sans",
+      "licence": "OFL-1.1",
+      "variants": [
+        {
+          "weight": 400,
+          "italic": false
+        },
+        {
+          "weight": 500,
+          "italic": false
+        },
+        {
+          "weight": 700,
+          "italic": false
+        }
       ]
     },
     {
@@ -42,8 +133,14 @@
       "category": "serif",
       "licence": "OFL-1.1",
       "variants": [
-        { "weight": 400, "italic": false },
-        { "weight": 400, "italic": true }
+        {
+          "weight": 400,
+          "italic": false
+        },
+        {
+          "weight": 400,
+          "italic": true
+        }
       ]
     },
     {
@@ -53,9 +150,64 @@
       "category": "serif",
       "licence": "OFL-1.1",
       "variants": [
-        { "weight": 400, "italic": false },
-        { "weight": 700, "italic": false },
-        { "weight": 900, "italic": false }
+        {
+          "weight": 400,
+          "italic": false
+        },
+        {
+          "weight": 700,
+          "italic": false
+        },
+        {
+          "weight": 900,
+          "italic": false
+        }
+      ]
+    },
+    {
+      "id": "playfair-display",
+      "label": "Playfair Display",
+      "google": "Playfair Display",
+      "category": "serif",
+      "licence": "OFL-1.1",
+      "variants": [
+        {
+          "weight": 400,
+          "italic": false
+        },
+        {
+          "weight": 700,
+          "italic": false
+        },
+        {
+          "weight": 900,
+          "italic": false
+        },
+        {
+          "weight": 400,
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "lora",
+      "label": "Lora",
+      "google": "Lora",
+      "category": "serif",
+      "licence": "OFL-1.1",
+      "variants": [
+        {
+          "weight": 400,
+          "italic": false
+        },
+        {
+          "weight": 700,
+          "italic": false
+        },
+        {
+          "weight": 400,
+          "italic": true
+        }
       ]
     },
     {
@@ -64,7 +216,12 @@
       "google": "Anton",
       "category": "display",
       "licence": "OFL-1.1",
-      "variants": [{ "weight": 400, "italic": false }]
+      "variants": [
+        {
+          "weight": 400,
+          "italic": false
+        }
+      ]
     },
     {
       "id": "bebas-neue",
@@ -72,7 +229,12 @@
       "google": "Bebas Neue",
       "category": "display",
       "licence": "OFL-1.1",
-      "variants": [{ "weight": 400, "italic": false }]
+      "variants": [
+        {
+          "weight": 400,
+          "italic": false
+        }
+      ]
     },
     {
       "id": "caveat",
@@ -81,8 +243,27 @@
       "category": "display",
       "licence": "OFL-1.1",
       "variants": [
-        { "weight": 400, "italic": false },
-        { "weight": 700, "italic": false }
+        {
+          "weight": 400,
+          "italic": false
+        },
+        {
+          "weight": 700,
+          "italic": false
+        }
+      ]
+    },
+    {
+      "id": "permanent-marker",
+      "label": "Permanent Marker",
+      "google": "Permanent Marker",
+      "category": "display",
+      "licence": "Apache-2.0",
+      "variants": [
+        {
+          "weight": 400,
+          "italic": false
+        }
       ]
     },
     {
@@ -92,9 +273,18 @@
       "category": "mono",
       "licence": "OFL-1.1",
       "variants": [
-        { "weight": 400, "italic": false },
-        { "weight": 700, "italic": false },
-        { "weight": 400, "italic": true }
+        {
+          "weight": 400,
+          "italic": false
+        },
+        {
+          "weight": 700,
+          "italic": false
+        },
+        {
+          "weight": 400,
+          "italic": true
+        }
       ]
     }
   ]
