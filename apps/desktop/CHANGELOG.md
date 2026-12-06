@@ -1,5 +1,16 @@
 # @prequel/desktop
 
+## 0.15.2
+
+### Patch Changes
+
+- 24bd6dc: Pause and resume now has its own shortcut in Settings, so you can move it off whatever your other apps use.
+
+  <!-- highlight: Pause and resume, on a shortcut you can change -->
+
+- 4eeb3f5: Shift+Cmd+P is left alone now: pause and resume has moved, and its shortcut is held only while a recording is running.
+- 24bd6dc: Settings reads as a list of settings, each with a line saying what it does, rather than paragraphs between the controls.
+
 ## 0.15.1
 
 ### Patch Changes
