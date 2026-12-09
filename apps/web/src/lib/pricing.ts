@@ -92,11 +92,7 @@ export const SALE_LABEL = "Launch day sale · 20% off";
  * still offering the code afterwards sends people to a checkout that rejects
  * it, so take this down on the day the coupon does.
  */
-export const SALE: { headline: string; offer: string; code: string } | undefined = {
-  headline: "Black Friday",
-  offer: "30% off the lifetime licence",
-  code: "PREQUEL30",
-};
+export const SALE: { headline: string; offer: string; code: string } | undefined = undefined;
 export const TRIAL_DAYS = 7;
 
 /**
