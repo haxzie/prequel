@@ -18,6 +18,7 @@ import type {
   SoundEvents,
   SoundSample,
   SpeechAvailability,
+  SpeechLanguage,
   TrackProbe,
   TranscribeOptions,
   TranscribeUpdate,
@@ -38,6 +39,7 @@ export type {
   SoundEvents,
   SoundSample,
   SpeechAvailability,
+  SpeechLanguage,
   Target,
   TrackProbe,
   TranscribeOptions,
@@ -351,6 +353,12 @@ export interface Recorder {
    * button that says it cannot.
    */
   speechAvailability(locale: string): SpeechAvailability;
+
+  /**
+   * The languages `startTranscribe` accepts here, from whichever engine it
+   * would run. Prompt-free, like `speechAvailability`.
+   */
+  speechLanguages(): Promise<SpeechLanguage[]>;
 
   /**
    * Starts an on-device transcription. Same shape as `startExport`, and for the

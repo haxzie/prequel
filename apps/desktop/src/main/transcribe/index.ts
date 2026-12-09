@@ -18,7 +18,7 @@ import { join } from "node:path";
 
 import { toEveryWindow } from "../broadcast.js";
 
-import type { TranscribeProgress } from "../../shared/contract.js";
+import type { SpeechLanguages, TranscribeProgress } from "../../shared/contract.js";
 import { IPC_CHANNELS } from "../../shared/contract.js";
 import type { Manifest } from "../../shared/manifest.js";
 import { MANIFEST_FILE_NAME, findTrack, parseManifest } from "../../shared/manifest.js";
@@ -32,12 +32,47 @@ import {
 } from "../../shared/transcript.js";
 import { track } from "../analytics.js";
 import { log } from "../log.js";
-import { apple } from "./apple.js";
+import { getRecorder } from "../recorder.js";
+import { apple, speechLocale } from "./apple.js";
 import { TranscribeError, type TranscribeResult, type Transcriber } from "./transcriber.js";
 
 /** The directory currently being transcribed, or null. */
 let running: string | null = null;
 let cancelling: AbortController | null = null;
+
+/** How one run is to go. */
+export interface TranscribeRequest {
+  /** BCP-47, already resolved — see `resolveSpeechLocale`. */
+  locale: string;
+  /**
+   * Start again from nothing rather than extending what is there.
+   *
+   * What a change of language means. Extending would keep the English words
+   * and listen to nothing, because every file has already been listened to —
+   * `untranscribed` answers "what is left", and in another language the answer
+   * is everything.
+   */
+  replace: boolean;
+}
+
+/**
+ * The language a run uses when nobody picks one.
+ *
+ * Here rather than at each caller, because there are three — the editor, the
+ * CLI and the teleprompter — and two answers to "what does an unset preference
+ * mean" is how captions and the prompter would come to listen for different
+ * languages.
+ */
+export async function resolveSpeechLocale(preferred: string | null): Promise<string> {
+  if (preferred) return preferred;
+  return speechLocale(null, await (await getRecorder()).speechLanguages());
+}
+
+/** What the captions panel offers, and which of it the next run would use. */
+export async function speechLanguages(preferred: string | null): Promise<SpeechLanguages> {
+  const languages = await (await getRecorder()).speechLanguages();
+  return { languages, current: speechLocale(preferred, languages) };
+}
 
 /**
  * Transcribes whatever in a recording has not been transcribed yet, and writes
@@ -51,7 +86,7 @@ let cancelling: AbortController | null = null;
  * Rejects a second one rather than queueing. Two of these on the same recording
  * would both write the same file, and the loser would overwrite the winner.
  */
-export async function startTranscribe(dir: string): Promise<void> {
+export async function startTranscribe(dir: string, request: TranscribeRequest): Promise<void> {
   if (running) {
     throw new Error("ALREADY_TRANSCRIBING: a transcription is already running");
   }
@@ -70,7 +105,10 @@ export async function startTranscribe(dir: string): Promise<void> {
     // footage can be added to a recording that has already been transcribed —
     // an imported clip, or a second take — and the words already written are
     // still right: appending never moves an existing timestamp.
-    const existing = await readExisting(dir, manifest.id);
+    //
+    // Read and then set aside when replacing, so nothing of the old language
+    // survives — not its words and not the list of what it listened to.
+    const existing = request.replace ? null : await readExisting(dir, manifest.id);
     const pending = untranscribed(manifest, existing);
 
     if (pending.length === 0) {
@@ -82,7 +120,7 @@ export async function startTranscribe(dir: string): Promise<void> {
       );
     }
 
-    const provider = transcriber();
+    const provider = transcriber(request.locale);
     broadcast({ stage: "preparing", progress: null, error: null });
 
     // Asked before the work rather than discovered from a failed run, and it
@@ -91,7 +129,7 @@ export async function startTranscribe(dir: string): Promise<void> {
     if (!(await provider.available())) {
       throw new TranscribeError(
         "NO_LOCAL_MODEL",
-        "macOS has no on-device speech model for this language. Add it in System Settings under Keyboard, Dictation.",
+        `macOS has no on-device speech model for ${languageName(request.locale)}. Add it in System Settings under Keyboard, Dictation, or pick another language.`,
       );
     }
 
@@ -178,7 +216,9 @@ export async function startTranscribe(dir: string): Promise<void> {
       // was silent has no result of its own to describe, and an older
       // transcript's answer is the true one there.
       model: last?.model ?? existing?.model ?? "",
-      language: last?.language ?? existing?.language ?? "",
+      // What was asked for, failing those: a run in which every file was silent
+      // still ran in a language, and the panel shows which.
+      language: last?.language ?? existing?.language ?? request.locale,
       timings: last?.timings ?? existing?.timings ?? "interpolated",
       words: words.sort((a, b) => a.at - b.at),
       // What was actually listened to, which is not the same as what was
@@ -250,8 +290,22 @@ export function cancelTranscribe(): void {
  * One, and on this machine. A second is a new file beside `apple.ts` and a
  * branch here; the shape the rest of this module depends on is `Transcriber`.
  */
-function transcriber(): Transcriber {
-  return apple();
+function transcriber(locale: string): Transcriber {
+  return apple(locale);
+}
+
+/**
+ * "Spanish (Mexico)" for `es-MX`, for a message somebody has to act on.
+ *
+ * In English, like the rest of the app's copy. The code itself when `Intl`
+ * has no name for it, which is still better than "this language".
+ */
+function languageName(locale: string): string {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" }).of(locale) ?? locale;
+  } catch {
+    return locale;
+  }
 }
 
 function finish(update: Omit<TranscribeProgress, "dir">): void {

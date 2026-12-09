@@ -150,6 +150,13 @@ function sanitise(value: Partial<RecordingPreferences>): RecordingPreferences {
     welcomed: value.welcomed ?? DEFAULT_PREFERENCES.welcomed,
     exportsView: oneOf(LIBRARY_VIEWS, value.exportsView, DEFAULT_PREFERENCES.exportsView),
     projectsView: oneOf(LIBRARY_VIEWS, value.projectsView, DEFAULT_PREFERENCES.projectsView),
+    // Not checked against what the machine has. That list is an async call into
+    // the speech engine and this runs at launch; a language that has gone away
+    // is caught where it is used, by `speechLocale`.
+    speechLanguage:
+      typeof value.speechLanguage === "string" && value.speechLanguage.length > 0
+        ? value.speechLanguage
+        : null,
   };
 }
 

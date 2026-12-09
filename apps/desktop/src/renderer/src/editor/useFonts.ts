@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { FontFamilyListing, FontsCatalogue } from "../../../shared/contract";
 import { fontUrl } from "../../../shared/media-url";
+import type { WorkerFace } from "./captionWorker";
 import { captionFont, isSystemFont } from "./controls/fonts";
 
 /** The CSS family a hosted font is registered under. */
@@ -92,6 +93,14 @@ export interface Fonts {
   ready: (style: Want) => Promise<boolean>;
   /** The variants a hosted family offers, or null for a macOS face. */
   variants: (font: string) => FontFamilyListing["variants"] | null;
+  /**
+   * The face a style needs, as a worker registers it, or null when there is
+   * nothing to register — a macOS face, or one the catalogue does not carry.
+   *
+   * For the caption worker, which has a font set of its own: a face loaded
+   * here is not there, and the canvas would quietly draw the fallback.
+   */
+  face: (style: Want) => WorkerFace | null;
 }
 
 export function useFonts(): Fonts {
@@ -185,9 +194,25 @@ export function useFonts(): Fonts {
 
   const variants = useCallback((font: string) => family(font)?.variants ?? null, [family]);
 
+  const face = useCallback(
+    (style: Want): WorkerFace | null => {
+      if (isSystemFont(style.font)) return null;
+      const found = family(style.font);
+      const variant = found ? nearestVariant(found, style) : null;
+      if (!variant) return null;
+      return {
+        family: hostedFamily(style.font),
+        file: variant.file,
+        weight: variant.weight,
+        italic: variant.italic,
+      };
+    },
+    [family],
+  );
+
   return useMemo(
-    () => ({ catalogue, version, stack, loaded, ready, variants }),
-    [catalogue, version, stack, loaded, ready, variants],
+    () => ({ catalogue, version, stack, loaded, ready, variants, face }),
+    [catalogue, version, stack, loaded, ready, variants, face],
   );
 }
 

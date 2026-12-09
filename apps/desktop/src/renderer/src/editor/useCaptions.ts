@@ -31,6 +31,7 @@ import { cueKey, cuePath, measureCue } from "./captionBitmap";
 import CaptionWorker from "./captionWorker?worker";
 import type { DrawReply, DrawRequest, DrawnCue } from "./captionWorker";
 import { captionFont } from "./controls/fonts";
+import type { Fonts } from "./useFonts";
 import { survivingWords } from "./captionText";
 import { placedSlices, slicesOf } from "./state";
 
@@ -130,6 +131,12 @@ export function useCaptions(
   project: Project,
   frame: Size,
   /**
+   * The hosted faces, for a caption set in one of ours rather than one macOS
+   * ships. Read through `latest`; only the catalogue's arrival is a reason to
+   * redraw — see `signature`.
+   */
+  fonts: Fonts,
+  /**
    * Where the playhead is, in source time, or null before the media is ready.
    *
    * Only ever read to decide what to draw *first*. A redraw of a long
@@ -216,10 +223,16 @@ export function useCaptions(
     Math.round(frame.height),
     [...looks.keys()].sort().join(","),
     cuts,
+    // The catalogue's arrival and nothing finer. A look set in a hosted face
+    // is drawn in the fallback until the catalogue says where the face is, and
+    // has to be drawn again once it can be. `fonts.version` would be finer
+    // than that and wrong: it moves whenever any face lands, and opening the
+    // font list loads every face in it — each one restarting this draw.
+    fonts.catalogue ? "catalogue" : "",
   ].join("|");
 
-  const latest = useRef({ looks, spoken, frame, playhead });
-  latest.current = { looks, spoken, frame, playhead };
+  const latest = useRef({ looks, spoken, frame, playhead, fonts });
+  latest.current = { looks, spoken, frame, playhead, fonts };
 
   /**
    * The thread the pixels are painted on.
@@ -267,7 +280,13 @@ export function useCaptions(
       })();
 
       async function draw(into: string) {
-        const { looks: pending, spoken: words, frame: size, playhead: at } = latest.current;
+        const {
+          looks: pending,
+          spoken: words,
+          frame: size,
+          playhead: at,
+          fonts: hosted,
+        } = latest.current;
         if (!words) return;
 
         const thread = worker.current;
@@ -299,11 +318,26 @@ export function useCaptions(
 
         for (const [look, current] of order) {
           const style = captionStyle(current.captionStyle);
+
+          // A hosted face is loaded before anything is measured, at the
+          // weight the look draws in, and the family named in the key is the
+          // one that will really be drawn: the hosted face when it loaded,
+          // the default face when it did not. Naming the hosted face over a
+          // fallback drawing is the failure — the bitmap is cached under that
+          // name and stays wrong after the face arrives.
+          const want = { font: current.captionFont, weight: style.weight, italic: false };
+          const face = hosted.face(want);
+          const ready = face ? await hosted.ready(want) : false;
+          if (cancelled) return;
+
           const options = {
             frame: size,
             size: current.captionSize,
             accent: current.captionAccent,
-            family: captionFont(current.captionFont).stack,
+            family:
+              face && ready
+                ? hosted.stack(current.captionFont)
+                : captionFont(current.captionFont).stack,
           };
           // Grouped per look, because the line budget is one of the settings a
           // clip can override and it decides where a cue breaks.
@@ -400,11 +434,10 @@ export function useCaptions(
                 cues: missing.map((one) => one.cue),
                 style,
                 options,
-                // Empty for captions: every face in `CAPTION_FONTS` is one
-                // macOS ships, so the worker's own font set already has it.
-                // The worker takes them because a hosted face would not be
-                // there, and nothing about this is caption-specific.
-                faces: [],
+                // The hosted face, when the look is set in one. A face macOS
+                // ships is already in the worker's own set; one of ours is
+                // not, and the worker would draw the fallback without a word.
+                faces: face && ready ? [face] : [],
               });
               if (cancelled) return;
 

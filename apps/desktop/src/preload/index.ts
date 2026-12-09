@@ -38,6 +38,7 @@ import type {
   ShareRequest,
   SoundBank,
   SoundSample,
+  SpeechLanguages,
   Target,
   TeleprompterJump,
   TeleprompterPosition,
@@ -92,6 +93,7 @@ export type {
   SelectionResult,
   SelectionSetup,
   SessionDetails,
+  SpeechLanguages,
   Target,
   TeleprompterJump,
   TeleprompterPosition,
@@ -475,8 +477,11 @@ const api = {
     },
 
     transcribe: {
-      start: (dir: string): Promise<IpcResult<void>> =>
-        ipcRenderer.invoke(IPC_CHANNELS.transcribeStart, dir),
+      /** With a language, starts again in it and remembers it; without, extends in the remembered one. */
+      start: (dir: string, language?: string): Promise<IpcResult<void>> =>
+        ipcRenderer.invoke(IPC_CHANNELS.transcribeStart, dir, language),
+      languages: (): Promise<IpcResult<SpeechLanguages>> =>
+        ipcRenderer.invoke(IPC_CHANNELS.transcribeLanguages),
       cancel: (): Promise<IpcResult<void>> => ipcRenderer.invoke(IPC_CHANNELS.transcribeCancel),
 
       /**

@@ -179,6 +179,18 @@ describe("cuesFrom", () => {
     expect(cuesFrom(words, { lines: 2 })[0]!.lines).toEqual(["murmured words"]);
   });
 
+  it("drops Spanish fillers, marks and all, and keeps the words that sound like them", () => {
+    const words = ["¿eh?", "Emm,", "bueno", "este", "eso"].map((text, index) => ({
+      at: index * SECOND,
+      end: (index + 1) * SECOND,
+      text,
+      confidence: 0.9,
+    }));
+
+    // "Este" is "this" as often as it is a pause, so it stays.
+    expect(cuesFrom(words, { lines: 2 })[0]!.lines.join(" ")).toBe("bueno este eso");
+  });
+
   it("gives a per-word look exactly one word to a cue", () => {
     const cues = cuesFrom(said("one two three four"), { lines: 2, perWord: true });
 

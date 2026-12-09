@@ -125,3 +125,68 @@ fn says_what_it_can_do_without_asking_permission() {
 
     assert_eq!(available.locale, "en-US");
 }
+
+/// Spoken by a Spanish voice, so the words can only come back right if the
+/// engine listened in Spanish. Heard in English, "ordenador" comes back as
+/// something like "or then a door".
+const DICHO: &str = "Hola, esto es una prueba. El ordenador escucha y escribe lo que digo.";
+
+#[test]
+#[ignore = "needs a Spanish speech model, which downloads on first use on macOS 26"]
+fn hears_spanish_in_spanish() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    let aiff = dir.join("speech-fixture-es.aiff");
+    let m4a = dir.join("speech-fixture-es.m4a");
+
+    if !m4a.exists() {
+        let said = Command::new("say")
+            .args(["-v", "Eddy (Spanish (Spain))", "-o"])
+            .arg(&aiff)
+            .arg(DICHO)
+            .status()
+            .expect("`say` ships with macOS");
+        assert!(said.success(), "could not synthesise the Spanish fixture");
+
+        let converted = Command::new("afconvert")
+            .args(["-f", "m4af", "-d", "aac"])
+            .arg(&aiff)
+            .arg(&m4a)
+            .status()
+            .expect("`afconvert` ships with macOS");
+        assert!(converted.success(), "could not encode the Spanish fixture");
+    }
+
+    assert!(
+        prequel_speech::languages().iter().any(|language| language.id.starts_with("es")),
+        "this Mac lists no Spanish at all"
+    );
+
+    let result = transcribe(&m4a, "es-ES", &Cancel::new(), &mut |_| {})
+        .expect("Spanish is listed, so it must transcribe");
+
+    let text = result
+        .words
+        .iter()
+        .map(|word| word.text.to_lowercase())
+        .collect::<Vec<_>>()
+        .join(" ");
+    println!("{} heard: {text}", result.language);
+
+    assert!(result.language.starts_with("es"), "ran in {}", result.language);
+    for word in ["prueba", "ordenador", "escribe"] {
+        assert!(text.contains(word), "{word:?} missing from {text:?}");
+    }
+}
+
+#[test]
+#[ignore = "needs an on-device speech engine"]
+fn refuses_a_language_it_has_no_model_for() {
+    // This used to succeed: both engines fell back to English, and the words
+    // came back as English for speech that was not. A refusal by name is the
+    // only answer the editor can do anything with.
+    let path = fixture();
+    let error = transcribe(&path, "tlh-001", &Cancel::new(), &mut |_| {})
+        .expect_err("there is no Klingon model, and English is not one");
+
+    assert_eq!(error.code(), "NO_LOCAL_MODEL", "{error}");
+}

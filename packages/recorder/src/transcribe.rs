@@ -77,6 +77,47 @@ pub fn speech_availability(locale: String) -> SpeechAvailability {
     }
 }
 
+/// One language this machine can transcribe.
+#[napi(object)]
+#[derive(Debug)]
+pub struct SpeechLanguage {
+    /// BCP-47, as `startTranscribe` takes it.
+    pub id: String,
+    /// False when the model downloads the first time it is used.
+    pub installed: bool,
+}
+
+/// The languages `startTranscribe` will accept here.
+///
+/// Off the JavaScript thread: the engine answers asynchronously and the Swift
+/// side waits for it, and on the thread the napi call arrives on that wait
+/// would be a stall in every window the app has open.
+#[napi(ts_return_type = "Promise<SpeechLanguage[]>")]
+pub fn speech_languages() -> AsyncTask<SpeechLanguages> {
+    AsyncTask::new(SpeechLanguages)
+}
+
+pub struct SpeechLanguages;
+
+impl Task for SpeechLanguages {
+    type Output = Vec<prequel_speech::Language>;
+    type JsValue = Vec<SpeechLanguage>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(prequel_speech::languages())
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output
+            .into_iter()
+            .map(|language| SpeechLanguage {
+                id: language.id,
+                installed: language.installed,
+            })
+            .collect())
+    }
+}
+
 /// Starts a transcription. Returns immediately; everything else is on the callback.
 #[napi]
 pub fn start_transcribe(

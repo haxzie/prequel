@@ -13,7 +13,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import type { EditorSession } from "../../../shared/contract";
+import type { EditorSession, SpeechLanguage } from "../../../shared/contract";
 import { untranscribed, type Transcript } from "../../../shared/transcript";
 import type { CaptionsState } from "./Inspector";
 
@@ -22,13 +22,42 @@ export interface Transcription extends CaptionsState {
   transcript: Transcript | null;
 }
 
-export function useTranscription(session: EditorSession): Transcription {
+/**
+ * @param onReplaced Called when a run in another language finishes, so the
+ *   project can drop its corrections: they were made to words in the old
+ *   language, and laid over the new ones they would be the old captions back.
+ */
+export function useTranscription(session: EditorSession, onReplaced: () => void): Transcription {
   // Seeded from disk, then replaced by whatever a run produces. Both are the
   // same thing to everything downstream.
   const [transcript, setTranscript] = useState<Transcript | null>(session.transcript);
   const [stage, setStage] = useState<CaptionsState["stage"]>("idle");
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [languages, setLanguages] = useState<SpeechLanguage[]>([]);
+  /** What the next run would use, from main. The transcript's own wins once there is one. */
+  const [current, setCurrent] = useState<string | null>(null);
+  /** True from picking a language until that run ends, so only its finish drops the corrections. */
+  const replacing = useRef(false);
+  // Read through a ref so the progress subscription below does not resubscribe
+  // whenever the editor hands in a new closure, which is every render.
+  const replaced = useRef(onReplaced);
+  replaced.current = onReplaced;
+
+  // Asked once a window. The list is the machine's, not the recording's, and
+  // the engine takes long enough answering that asking per recording would
+  // make the field appear late every time.
+  useEffect(() => {
+    let live = true;
+    void window.prequel.editor.transcribe.languages().then((result) => {
+      if (!live || !result.ok) return;
+      setLanguages(result.value.languages);
+      setCurrent(result.value.current);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     setTranscript(session.transcript);
@@ -93,12 +122,16 @@ export function useTranscription(session: EditorSession): Transcription {
           setStage("idle");
           setProgress(null);
           if (update.transcript) setTranscript(update.transcript);
+          if (replacing.current) replaced.current();
+          replacing.current = false;
           break;
         case "cancelled":
           setStage("idle");
           setProgress(null);
+          replacing.current = false;
           break;
         case "failed":
+          replacing.current = false;
           setStage("failed");
           setProgress(null);
           setError(update.error?.message ?? "Captions could not be generated.");
@@ -107,8 +140,31 @@ export function useTranscription(session: EditorSession): Transcription {
     });
   }, [session.dir]);
 
+  const onLanguage = (language: string) => {
+    replacing.current = true;
+    // Shown at once rather than when main's first tick arrives: a language that
+    // has to download sits in "preparing" for a minute, and a picker that
+    // closed on nothing reads as a click that missed.
+    setStage("preparing");
+    setProgress(null);
+    setError(null);
+    setCurrent(language);
+    void window.prequel.editor.transcribe.start(session.dir, language).then((result) => {
+      if (result.ok) return;
+      replacing.current = false;
+      setStage("failed");
+      setError(result.message ?? "Captions could not be generated.");
+    });
+  };
+
   return {
     transcript,
+    // The words' own language once there are words, and what was asked for
+    // while a run in a new one is going — the field shows the choice that was
+    // just made, not the one being replaced.
+    language: (replacing.current ? current : transcript?.language || current) ?? null,
+    languages,
+    onLanguage,
     // Words, not a file. A recording where every source turned out to be silent
     // now gets a transcript of its own — that is what stops it being offered for
     // transcription again on every open — and there is still nothing to caption

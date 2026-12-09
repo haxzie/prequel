@@ -354,7 +354,12 @@ const CHARS_PER_LINE = 28;
  * was least sure of, and what it is least sure of is quiet real words. This
  * list only ever removes sounds that carry nothing.
  */
-const FILLER = /^(u+h+|u+m+|e+r+|e+rm+|a+h+|m+h+m+|h+m+|mm+|uh-huh|er+m*)[.,!?]*$/i;
+//
+// Spanish says "eh" and "emm", and its engines open a question or an
+// exclamation with its own mark — "¿eh?" — which the English list never had to
+// allow for. "Este", "pues" and "o sea" are fillers too, and are left alone:
+// each is also a word, and dropping "este" drops "this".
+const FILLER = /^[¿¡]*(u+h+|u+m+|e+r+|e+rm+|e+h+|e+mm+|a+h+|m+h+m+|h+m+|mm+|uh-huh|er+m*)[.,!?]*$/i;
 
 /** Whether a word is a filler sound rather than something that was said. */
 export function isFiller(text: string): boolean {

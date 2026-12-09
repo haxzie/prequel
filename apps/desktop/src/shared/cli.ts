@@ -502,7 +502,13 @@ export const COMMANDS: readonly CliCommandSpec[] = [
     path: ["transcript", "generate"],
     summary: "Transcribe a recording on this Mac. Nothing is uploaded",
     args: [{ name: "id", kind: "string", required: true, summary: "From `recordings list`" }],
-    flags: [{ name: "language", value: "string", summary: "BCP-47, e.g. en-GB. Default: en-US" }],
+    flags: [
+      {
+        name: "language",
+        value: "string",
+        summary: "BCP-47, e.g. es-ES. Starts again in it. Default: the editor's language",
+      },
+    ],
     returns: "{ words, language, path }",
     launches: true,
   },

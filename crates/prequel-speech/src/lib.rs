@@ -32,6 +32,8 @@ pub use listen::{ListenOptions, ListenUpdate, Listener};
 unsafe extern "C" {
     fn prequel_speech_probe(locale: *const c_char) -> *mut c_char;
 
+    fn prequel_speech_languages() -> *mut c_char;
+
     fn prequel_speech_transcribe(
         path: *const c_char,
         locale: *const c_char,
@@ -143,6 +145,27 @@ pub fn availability(locale: &str) -> Availability {
     };
 
     serde_json::from_str(&json).unwrap_or(fallback)
+}
+
+/// One language the machine can transcribe.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct Language {
+    /// BCP-47, exactly as [`transcribe`] wants it and reports it back.
+    pub id: String,
+    /// False when the model downloads on first use rather than being here now.
+    pub installed: bool,
+}
+
+/// The languages [`transcribe`] will accept on this machine. Never prompts.
+///
+/// Blocks for as long as the engine takes to answer, which is longer than a
+/// frame: call it off the JavaScript thread. Empty rather than an error when
+/// the engine says nothing, because that has the same answer for the caller.
+pub fn languages() -> Vec<Language> {
+    let raw = unsafe { prequel_speech_languages() };
+    take(raw)
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default()
 }
 
 /// Everything the caller needs to drive one run.

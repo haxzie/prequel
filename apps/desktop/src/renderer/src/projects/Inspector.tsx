@@ -6,6 +6,7 @@ import { formatElapsed, formatFileSize, formatTimeAgo } from "../lib/format";
 import { cn } from "../lib/cn";
 import { PencilIcon } from "./icons";
 import { Preview } from "./Preview";
+import { PANE_HEADER_HEIGHT } from "../workspace/PaneHeader";
 
 /**
  * The pane beside the library, for whichever recording is pointed at.
@@ -79,7 +80,11 @@ export function Inspector({
 
           Outside the scroller, so the way out of the pane does not scroll
           away from somebody reading the bottom of it. */}
-      <header className="flex flex-none items-center gap-2 px-4 pt-4">
+      {/* The bar's height, and a drag region like the bar. Beside the list's
+          bar this is the other half of the window's top edge, so the name
+          sits on the same line as "Recordings" and the strip moves the window
+          the way the rest of the top does. */}
+      <header className={cn("drag flex flex-none items-center gap-2 px-4", PANE_HEADER_HEIGHT)}>
         <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold" title={project.name}>
           {project.name}
         </h2>
@@ -88,7 +93,7 @@ export function Inspector({
           title="Close"
           aria-label="Close the preview"
           className={cn(
-            "grid size-7 flex-none place-items-center rounded-md text-editor-muted",
+            "no-drag grid size-7 flex-none place-items-center rounded-md text-editor-muted",
             "hover:bg-white/10 hover:text-editor-fg [&_svg]:size-3.5",
           )}
           onClick={onClose}

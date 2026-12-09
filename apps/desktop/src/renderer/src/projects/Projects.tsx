@@ -308,19 +308,25 @@ export function Projects({
   const selecting = selected.size > 0;
   const grid = view === "grid";
 
+  const header = (
+    <PaneHeader
+      icon={still ? <ScreenshotsIcon /> : <RecordingsIcon />}
+      title={still ? "Screenshots" : "Recordings"}
+    >
+      {projects !== null && projects.length > 0 && (
+        <span className="text-[12px] text-editor-muted">
+          {projects.length} {noun(still, projects.length)}
+        </span>
+      )}
+      <ViewToggle view={view} onChange={setView} />
+    </PaneHeader>
+  );
+
   return (
     <>
-      <PaneHeader
-        icon={still ? <ScreenshotsIcon /> : <RecordingsIcon />}
-        title={still ? "Screenshots" : "Recordings"}
-      >
-        {projects !== null && projects.length > 0 && (
-          <span className="text-[12px] text-editor-muted">
-            {projects.length} {noun(still, projects.length)}
-          </span>
-        )}
-        <ViewToggle view={view} onChange={setView} />
-      </PaneHeader>
+      {/* Over the whole pane only while there is no inspector to share it
+          with. With the list showing it moves into the list's own column, below. */}
+      {(projects === null || projects.length === 0) && header}
 
       {projects === null ? (
         // Skeletons rather than a blank. This used to be empty on the grounds
@@ -336,92 +342,102 @@ export function Projects({
         // pane rather than the window — it belongs over this list, not over
         // the sidebar beside it.
         <div className="relative flex min-h-0 flex-1">
-          {/* No padding in the list beyond the headroom: the sticky head is
+          {/* The list's column, and the bar's. The bar is `absolute` across
+              whatever holds it, and held by the pane it ran the full width —
+              over the inspector too, whose name then sat under it, blurred and
+              unreadable. Held here it is exactly as wide as the list it
+              names, and the inspector beside it has the whole height to
+              itself. The selection bar is in here for the same reason: it
+              belongs over the list, centred on the list. */}
+          <div className="relative flex min-w-0 flex-1 flex-col">
+            {header}
+            {/* No padding in the list beyond the headroom: the sticky head is
               the first thing in the scroller and has its own height, and
               padding above it would leave a band of empty pane that the head
               then scrolls up into. The headroom is not that — it is the room
               the bar floating over this needs, and the rows pass under it. */}
-          {/* `min-w-0 flex-1`, not `h-full` alone. This is a flex child now that
+            {/* `min-w-0 flex-1`, not `h-full` alone. This is a flex child now that
               the inspector sits beside it, and a flex item is sized to its
               content until it is told otherwise — the grid stopped filling the
               row and drew two enormous tiles with the rest of the pane empty
               beside them. `min-w-0` is the other half: without it the floor is
               the content's own width and the scroller refuses to shrink when
               the pane opens. */}
-          <div
-            className={cn(
-              "h-full min-w-0 flex-1 overflow-y-auto",
-              PANE_HEADROOM,
-              grid && "px-5 pb-5",
-            )}
-          >
-            {!grid && (
-              <div
-                className={cn(
-                  COLUMNS,
-                  // Sticky, so scrolling a long library never leaves four
-                  // unlabelled columns. Opaque, or the rows would show through
-                  // it as they pass underneath.
-                  // `top-0` is under the bar, not behind it: the scroller's
-                  // own `PANE_HEADROOM` is what the sticky rect is shrunk by.
-                  "sticky top-0 z-10 border-b border-white/7 bg-editor-scrim",
-                  "h-8 text-[11px] font-medium text-editor-muted",
-                )}
-              >
-                <span />
-                <span>Name</span>
-                <span>Edited</span>
-                <span>Recorded</span>
-                <span />
-              </div>
-            )}
-
             <div
               className={cn(
-                grid ? "grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4" : "",
+                "h-full min-w-0 flex-1 overflow-y-auto",
+                PANE_HEADROOM,
+                grid && "px-5 pb-5",
               )}
             >
-              {projects.map((project) => (
-                <Card
-                  key={project.dir}
-                  project={project}
-                  still={still}
-                  view={view}
-                  poster={project.poster ?? posters.get(project.dir) ?? null}
-                  renaming={renaming === project.dir}
-                  checked={selected.has(project.dir)}
-                  picked={picked === project.dir}
-                  selecting={selecting}
-                  onPick={() => (selecting ? toggle(project.dir) : press(project.dir))}
-                  onOpen={() => (selecting ? toggle(project.dir) : onOpen(project.dir))}
-                  onToggle={() => toggle(project.dir)}
-                  onRename={() => setRenaming(project.dir)}
-                  onRenamed={(name) => void rename(project.dir, name)}
-                  onCancelRename={() => setRenaming(null)}
-                  onDelete={() => void remove(project.dir)}
-                />
-              ))}
+              {!grid && (
+                <div
+                  className={cn(
+                    COLUMNS,
+                    // Sticky, so scrolling a long library never leaves four
+                    // unlabelled columns. Opaque, or the rows would show through
+                    // it as they pass underneath.
+                    // `top-0` is under the bar, not behind it: the scroller's
+                    // own `PANE_HEADROOM` is what the sticky rect is shrunk by.
+                    "sticky top-0 z-10 border-b border-white/7 bg-editor-scrim",
+                    "h-8 text-[11px] font-medium text-editor-muted",
+                  )}
+                >
+                  <span />
+                  <span>Name</span>
+                  <span>Edited</span>
+                  <span>Recorded</span>
+                  <span />
+                </div>
+              )}
 
-              {/* The next page, fetched when this comes into view.
+              <div
+                className={cn(
+                  grid ? "grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4" : "",
+                )}
+              >
+                {projects.map((project) => (
+                  <Card
+                    key={project.dir}
+                    project={project}
+                    still={still}
+                    view={view}
+                    poster={project.poster ?? posters.get(project.dir) ?? null}
+                    renaming={renaming === project.dir}
+                    checked={selected.has(project.dir)}
+                    picked={picked === project.dir}
+                    selecting={selecting}
+                    onPick={() => (selecting ? toggle(project.dir) : press(project.dir))}
+                    onOpen={() => (selecting ? toggle(project.dir) : onOpen(project.dir))}
+                    onToggle={() => toggle(project.dir)}
+                    onRename={() => setRenaming(project.dir)}
+                    onRenamed={(name) => void rename(project.dir, name)}
+                    onCancelRename={() => setRenaming(null)}
+                    onDelete={() => void remove(project.dir)}
+                  />
+                ))}
+
+                {/* The next page, fetched when this comes into view.
                   Skeletons rather than a spinner: they are the size of what is
                   coming, so the scrollbar stops jumping as each page lands. */}
-              {moreToCome && <Sentinel view={view} onVisible={more} />}
-            </div>
+                {moreToCome && <Sentinel view={view} onVisible={more} />}
+              </div>
 
-            {/* Room under the last row for the bar to float over. Reserved only
+              {/* Room under the last row for the bar to float over. Reserved only
                 while there is one, so a library nobody is selecting in does not
                 scroll past its end for nothing. */}
-            {selecting && <div className="h-16" aria-hidden />}
-          </div>
+              {selecting && <div className="h-16" aria-hidden />}
+            </div>
 
-          {selecting && (
-            <SelectionBar
-              count={selected.size}
-              onSelectAll={() => void selectAll()}
-              onDeselectAll={clear}
-              onDelete={removeSelected}
-            />
-          )}
+            {selecting && (
+              <SelectionBar
+                count={selected.size}
+                onSelectAll={() => void selectAll()}
+                onDeselectAll={clear}
+                onDelete={removeSelected}
+              />
+            )}
+          </div>
 
           {/* Only with a selection. An empty column of its own width beside
               the grid is a pane asking to be filled, and the grid wants the

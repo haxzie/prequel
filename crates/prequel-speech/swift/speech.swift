@@ -90,6 +90,56 @@ public func prequel_speech_probe(_ locale: UnsafePointer<CChar>?) -> UnsafeMutab
     return strdup(String(decoding: data, as: UTF8.self))!
 }
 
+/// The languages this machine can transcribe, as JSON. Never prompts.
+///
+/// From whichever engine `prequel_speech_transcribe` would run, because the two
+/// do not agree: `SpeechTranscriber` downloads a model on first use, so it
+/// offers languages that are not on the machine yet, and `SFSpeechRecognizer`
+/// only ever transcribes what is already installed. A list taken from the
+/// other engine would offer a language and then refuse it.
+///
+/// Blocks, like the transcription, and for the same reason: the caller is a
+/// Rust worker thread with no executor. It is never the JavaScript thread.
+@_cdecl("prequel_speech_languages")
+public func prequel_speech_languages() -> UnsafeMutablePointer<CChar> {
+    let gate = DispatchSemaphore(value: 0)
+    nonisolated(unsafe) var languages: [Language] = []
+
+    Task {
+        if #available(macOS 26.0, *), SpeechTranscriber.isAvailable {
+            let installed = Set(await SpeechTranscriber.installedLocales.map { $0.identifier(.bcp47) })
+            languages = await SpeechTranscriber.supportedLocales.map {
+                let id = $0.identifier(.bcp47)
+                return Language(id: id, installed: installed.contains(id))
+            }
+        } else {
+            // Constructing a recogniser is safe without authorisation, as in
+            // the probe. Only on-device ones are offered: the others would send
+            // the microphone track to Apple's servers.
+            languages = SFSpeechRecognizer.supportedLocales().compactMap {
+                guard SFSpeechRecognizer(locale: $0)?.supportsOnDeviceRecognition == true else { return nil }
+                return Language(id: $0.identifier(.bcp47), installed: true)
+            }
+        }
+        gate.signal()
+    }
+
+    gate.wait()
+
+    // Sorted and deduplicated here so both engines answer in the same shape.
+    var seen = Set<String>()
+    let unique = languages
+        .sorted { $0.id < $1.id }
+        .filter { seen.insert($0.id).inserted }
+    return encode(unique)
+}
+
+private struct Language: Encodable {
+    let id: String
+    /// False only for a `SpeechTranscriber` language whose model would download first.
+    let installed: Bool
+}
+
 /// Transcribes a file, blocking until it is done. Returns JSON the caller frees.
 @_cdecl("prequel_speech_transcribe")
 public func prequel_speech_transcribe(
@@ -159,14 +209,10 @@ private final class Reporter: @unchecked Sendable {
 private func analyse(url: URL, locale identifier: String, report: Reporter) async -> UnsafeMutablePointer<CChar> {
     let wanted = Locale(identifier: identifier)
 
-    // Two awaits rather than a `??` chain: the right-hand side of `??` is an
-    // autoclosure, which cannot be async.
-    var resolved = await SpeechTranscriber.supportedLocale(equivalentTo: wanted)
-    if resolved == nil {
-        resolved = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US"))
-    }
-
-    guard let supported = resolved else {
+    // No fallback to English. That is what this used to do, and Spanish speech
+    // came back as English-shaped nonsense with nothing to say why. The caller
+    // already picked a language the machine has, so a miss here is an error.
+    guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) else {
         return fail("NO_LOCAL_MODEL", "macOS has no on-device speech model for \(identifier).")
     }
 
@@ -258,9 +304,8 @@ private func recognise(url: URL, locale identifier: String, report: Reporter) as
         )
     }
 
-    guard let recogniser = SFSpeechRecognizer(locale: Locale(identifier: identifier))
-        ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
-    else {
+    // No fallback to English, for the reason `analyse` gives.
+    guard let recogniser = SFSpeechRecognizer(locale: Locale(identifier: identifier)) else {
         return fail("NO_LOCAL_MODEL", "macOS has no speech recogniser for \(identifier).")
     }
 

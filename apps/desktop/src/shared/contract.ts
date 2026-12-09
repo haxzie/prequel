@@ -302,6 +302,15 @@ export interface RecordingPreferences {
    * wants tiles in one and rows in the other is not confused.
    */
   projectsView: LibraryView;
+  /**
+   * The language people speak in, as BCP-47 — what captions are transcribed in
+   * and what the teleprompter listens for. Null follows the Mac's own.
+   *
+   * Remembered rather than asked per recording: whoever records in Spanish on
+   * an English Mac does it every time, and picking it again on every recording
+   * would mean an English pass first, every time, thrown away.
+   */
+  speechLanguage: string | null;
 }
 
 export const DEFAULT_PREFERENCES: RecordingPreferences = {
@@ -330,6 +339,7 @@ export const DEFAULT_PREFERENCES: RecordingPreferences = {
   welcomed: false,
   exportsView: "list",
   projectsView: "grid",
+  speechLanguage: null,
 };
 
 /**
@@ -1050,6 +1060,7 @@ export const IPC_CHANNELS = {
    */
   exportDrag: "export:drag",
   transcribeStart: "transcribe:start",
+  transcribeLanguages: "transcribe:languages",
   transcribeCancel: "transcribe:cancel",
   /** Main → renderer broadcast. */
   transcribeProgress: "transcribe:progress",
@@ -1501,6 +1512,21 @@ export function mayExport(entitlement: Entitlement): boolean {
     entitlement.status === "trial" ||
     entitlement.status === "unknown"
   );
+}
+
+/** One language captions can be transcribed in on this Mac. */
+export interface SpeechLanguage {
+  /** BCP-47. */
+  id: string;
+  /** False when macOS downloads the model the first time it is used. */
+  installed: boolean;
+}
+
+/** What the captions panel offers, and which of it is in force. */
+export interface SpeechLanguages {
+  languages: SpeechLanguage[];
+  /** What the next transcription runs in when nobody picks: the remembered one, or the Mac's. */
+  current: string;
 }
 
 /**

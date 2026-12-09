@@ -818,6 +818,69 @@ export function PlaySampleButton({
 }
 
 /**
+ * A row that takes the panel over when pressed: a name and a chevron.
+ *
+ * The closed face of `Dropdown`, and on its own for a row that pushes a view
+ * that is not a list — the captions panel's Edit captions. One component for
+ * both, so a row that opens a list and a row that opens an editor are the same
+ * shape and cannot drift apart a pixel at a time.
+ *
+ * `open` is passed only by a row that has an open state; it is what puts
+ * `aria-expanded` on it. A row that pushes a whole view has no "expanded" to
+ * report, because the row is gone once it has been pressed.
+ */
+export function PushRow({
+  label,
+  style,
+  open,
+  disabled,
+  title,
+  preview,
+  onClick,
+}: {
+  label: string;
+  style?: CSSProperties;
+  open?: boolean;
+  disabled?: boolean;
+  title?: string;
+  /**
+   * A small picture of the choice, before the chevron — the caption style's
+   * sample. Beside the name rather than instead of it: at row height a look is
+   * an impression, and the name is what says which one.
+   */
+  preview?: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      disabled={disabled}
+      title={title}
+      className={cn(
+        "flex w-full items-center justify-between gap-2 rounded-full bg-white/5 px-2.5 text-left",
+        "disabled:pointer-events-none disabled:opacity-40",
+        CONTROL_H,
+        open && "bg-white/12",
+      )}
+      onClick={onClick}
+    >
+      <span className="min-w-0 flex-1 truncate text-[13px] text-white" style={style}>
+        {label}
+      </span>
+      {preview !== undefined && (
+        <span className="flex flex-none items-center" aria-hidden>
+          {preview}
+        </span>
+      )}
+      <span className="flex-none text-editor-muted [&_svg]:size-3" aria-hidden>
+        <ChevronRightIcon />
+      </span>
+    </button>
+  );
+}
+
+/**
  * One choice from a list, opened beside the panel.
  *
  * It opened in the flow for a long time, on the grounds that the inspector is
@@ -906,23 +969,7 @@ export function Dropdown<T extends string>({
 
   return (
     <div className={cn("flex flex-col", disabled && "pointer-events-none opacity-40")}>
-      <button
-        type="button"
-        aria-expanded={open}
-        className={cn(
-          "flex items-center justify-between gap-2 rounded-full bg-white/5 px-2.5 text-left",
-          CONTROL_H,
-          open && "bg-white/12",
-        )}
-        onClick={toggle}
-      >
-        <span className="truncate text-[13px] text-white" style={chosen?.style}>
-          {chosen?.label ?? value}
-        </span>
-        <span className="flex-none text-editor-muted [&_svg]:size-3" aria-hidden>
-          <ChevronRightIcon />
-        </span>
-      </button>
+      <PushRow label={chosen?.label ?? value} style={chosen?.style} open={open} onClick={toggle} />
 
       <PushedView open={open && !disabled}>
         {/* Outside the group below, and separated from it: it is the one row

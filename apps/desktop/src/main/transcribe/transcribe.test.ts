@@ -23,6 +23,7 @@ vi.mock("electron", () => ({
 }));
 
 const { startTranscribe } = await import("./index.js");
+const { nearest, speechLocale } = await import("./apple.js");
 const { setRecorder } = await import("../recorder.js");
 const { MANIFEST_FILE_NAME, MANIFEST_VERSION } = await import("../../shared/manifest.js");
 const { TRANSCRIPT_FILE_NAME, TRANSCRIPT_VERSION } = await import("../../shared/transcript.js");
@@ -37,6 +38,11 @@ let counter = 0;
 
 /** Every file the fake engine was asked to listen to, in order. */
 let heard: string[] = [];
+/** The language it was asked to listen in, each time. */
+let locales: string[] = [];
+
+/** What the editor sends when a recording opens: carry on in the same language. */
+const EXTEND = { locale: "en-GB", replace: false };
 
 /**
  * An engine that answers with one word per file, named after the file.
@@ -47,9 +53,13 @@ let heard: string[] = [];
 function engine(silent: string[] = []) {
   setRecorder({
     speechAvailability: () => ({ analyzer: true, recogniser: true }),
-    startTranscribe: (options: { audio: string }, onProgress: (e: null, u: unknown) => void) => {
+    startTranscribe: (
+      options: { audio: string; locale: string },
+      onProgress: (e: null, u: unknown) => void,
+    ) => {
       const file = options.audio.slice(dir.length + 1);
       heard.push(file);
+      locales.push(options.locale);
 
       // What a take recorded with the microphone muted gets back, and what both
       // Apple engines call it.
@@ -65,7 +75,8 @@ function engine(silent: string[] = []) {
       onProgress(null, {
         stage: "done",
         words: JSON.stringify([{ at: 0.5, end: 1, text: file, confidence: 1 }]),
-        language: "en-GB",
+        // Echoed back, as the engines do once they have resolved it.
+        language: options.locale,
         model: "test",
         timings: "native",
       });
@@ -118,6 +129,7 @@ const stored = (): Transcript =>
 
 beforeEach(() => {
   heard = [];
+  locales = [];
   engine();
 });
 
@@ -125,7 +137,7 @@ describe("startTranscribe", () => {
   it("reads the microphone and the imported clip's own sound", async () => {
     dir = recording(true);
 
-    await startTranscribe(dir);
+    await startTranscribe(dir, EXTEND);
 
     expect(heard).toEqual(["mic.m4a", "2/screen.mp4"]);
     // On the session clock, each from its own segment's start — the imported
@@ -149,7 +161,7 @@ describe("startTranscribe", () => {
       }),
     );
 
-    await startTranscribe(dir);
+    await startTranscribe(dir, EXTEND);
 
     // The microphone is not read again, and the word it produced the first time
     // is still there: appending never moves an existing timestamp.
@@ -167,7 +179,7 @@ describe("startTranscribe", () => {
     dir = recording(true);
     engine(["mic.m4a"]);
 
-    await startTranscribe(dir);
+    await startTranscribe(dir, EXTEND);
 
     expect(heard).toEqual(["mic.m4a", "2/screen.mp4"]);
     expect(stored().words.map((word) => word.text)).toEqual(["2/screen.mp4"]);
@@ -180,7 +192,7 @@ describe("startTranscribe", () => {
     dir = recording(false);
     engine(["mic.m4a"]);
 
-    await startTranscribe(dir);
+    await startTranscribe(dir, EXTEND);
 
     // No words, and nothing left to listen to — which is what stops the editor
     // offering the same doomed transcription every time it opens.
@@ -191,15 +203,61 @@ describe("startTranscribe", () => {
   it("refuses a recording it has heard all of", async () => {
     dir = recording(false);
 
-    await startTranscribe(dir);
+    await startTranscribe(dir, EXTEND);
     heard = [];
 
     // Not an error path anybody reaches from the editor, which asks
     // `untranscribed` first — but a second window, or a retry, must not append
     // the same words a second time.
-    await startTranscribe(dir);
+    await startTranscribe(dir, EXTEND);
 
     expect(heard).toEqual([]);
     expect(stored().words).toHaveLength(1);
+  });
+
+  it("starts again from nothing in a new language", async () => {
+    // The failure a change of language has to avoid: every file has been heard
+    // in English, so extending would listen to nothing and keep the English.
+    dir = recording(true);
+    await startTranscribe(dir, EXTEND);
+    heard = [];
+    locales = [];
+
+    await startTranscribe(dir, { locale: "es-ES", replace: true });
+
+    expect(heard).toEqual(["mic.m4a", "2/screen.mp4"]);
+    expect(locales).toEqual(["es-ES", "es-ES"]);
+    // Replaced, not appended: one word per file, not two.
+    expect(stored().words).toHaveLength(2);
+    expect(stored().covered).toEqual(["mic.m4a", "2/screen.mp4"]);
+    expect(stored().language).toBe("es-ES");
+  });
+});
+
+describe("speechLocale", () => {
+  const languages = [
+    { id: "en-GB", installed: true },
+    { id: "en-US", installed: true },
+    { id: "es-ES", installed: false },
+    { id: "es-MX", installed: true },
+  ];
+
+  it("takes a picked language as it is, listed or not", () => {
+    // Swapping an unlisted pick for English is the silent failure this
+    // replaced; the engine refusing it by name says what is wrong.
+    expect(speechLocale("es-ES", languages, "en-GB")).toBe("es-ES");
+    expect(speechLocale("cy-GB", languages, "en-GB")).toBe("cy-GB");
+  });
+
+  it("follows the Mac, nearest region first, and installed before not", () => {
+    expect(speechLocale(null, languages, "en-GB")).toBe("en-GB");
+    expect(speechLocale(null, languages, "es-ES")).toBe("es-ES");
+    // `Intl` reports Latin American Spanish as `es-419`, which no engine lists.
+    expect(speechLocale(null, languages, "es-419")).toBe("es-MX");
+  });
+
+  it("falls back to English only for a Mac language with no model at all", () => {
+    expect(speechLocale(null, languages, "cy-GB")).toBe("en-US");
+    expect(nearest("cy-GB", languages)).toBeNull();
   });
 });

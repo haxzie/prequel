@@ -54,7 +54,12 @@ import {
 } from "./export.js";
 import { entitlement, openUpgrade, refreshEntitlement, trackUpgradePrompt } from "./licence.js";
 import { cancelShare, startShare } from "./share.js";
-import { cancelTranscribe, startTranscribe } from "./transcribe/index.js";
+import {
+  cancelTranscribe,
+  resolveSpeechLocale,
+  speechLanguages,
+  startTranscribe,
+} from "./transcribe/index.js";
 import { permissionStates, relaunchApp, requestPermission } from "./permissions.js";
 import { describeRecorderError, getRecorder } from "./recorder.js";
 import { sendFeedback, sendRating } from "./feedback.js";
@@ -703,8 +708,19 @@ export function registerIpc({
     attempt(() => revealExport(path)),
   );
 
-  ipcMain.handle(IPC_CHANNELS.transcribeStart, (_event, dir: string) =>
-    attempt(() => startTranscribe(dir)),
+  // A language is passed only when somebody picks one, and picking one is both
+  // a choice to remember and a request to start again in it. Without one the
+  // run extends whatever is there in the remembered language.
+  ipcMain.handle(IPC_CHANNELS.transcribeStart, (_event, dir: string, language?: string) =>
+    attempt(async () => {
+      if (language) flow.updatePreferences({ speechLanguage: language });
+      const locale = language ?? (await resolveSpeechLocale(flow.preferences().speechLanguage));
+      await startTranscribe(dir, { locale, replace: language !== undefined });
+    }),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.transcribeLanguages, () =>
+    attempt(() => speechLanguages(flow.preferences().speechLanguage)),
   );
 
   ipcMain.handle(IPC_CHANNELS.transcribeCancel, () => attempt(() => cancelTranscribe()));

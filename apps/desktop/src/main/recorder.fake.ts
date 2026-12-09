@@ -470,6 +470,7 @@ export function createFakeRecorder(): Recorder {
     // rather than as present-but-broken — which is what the editor already
     // knows how to say.
     speechAvailability: (locale) => ({ analyzer: false, recogniser: false, locale }),
+    speechLanguages: async () => [],
 
     // Failed rather than silently done, for the same reason the export is: an
     // editor left waiting on a transcript that will never arrive is a spinner

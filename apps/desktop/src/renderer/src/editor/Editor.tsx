@@ -734,7 +734,13 @@ export function Editor({ session, onBack }: { session: EditorSession; onBack: ()
     [state.project.frame, state.project.output.shortEdge],
   );
 
-  const transcription = useTranscription(session);
+  // A new language drops the corrections, as Reset does and as its own undo
+  // step: they were typed over the old language's words, and undoing the
+  // change of language is a fair way to get them back.
+  const transcription = useTranscription(session, () => {
+    dispatch({ type: "beginEdit" });
+    dispatch({ type: "setTranscript", words: null });
+  });
   /**
    * The words in force: the panel's corrections laid over what was recognised.
    *
@@ -1228,6 +1234,8 @@ export function Editor({ session, onBack }: { session: EditorSession; onBack: ()
   // The project defaults rather than the playhead's settings: captions are
   // project-wide, and reading them off whichever clip the playhead is under
   // would re-rasterise every cue on every cut.
+  // Before the captions, which are set in these too.
+  const fonts = useFonts();
   const captions = useCaptions(
     session,
     transcript,
@@ -1240,12 +1248,12 @@ export function Editor({ session, onBack }: { session: EditorSession; onBack: ()
     // set of bitmaps, for the row the pointer came to rest on.
     drawnProject,
     captionFrame,
+    fonts,
     // Only to decide what to draw first. Passed as a getter, not a value: this
     // moves sixty times a second during playback and nothing about the pixels
     // depends on it, so it must not be a reason to redraw anything.
     media.sourceAt,
   );
-  const fonts = useFonts();
   const textBitmaps = useTextBitmaps(session, drawnProject, captionFrame, fonts);
   const cursorTags = useCursorTags(session, state.project, setImages);
   // The shortcut chords, drawn once each. Nothing is rasterised while the row

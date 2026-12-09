@@ -41,7 +41,6 @@ import { permissionStates } from "../permissions.js";
 import type { Preferences } from "../preferences.js";
 import { listProjects } from "../projects.js";
 import { getRecorder } from "../recorder.js";
-import { systemLocale } from "../transcribe/apple.js";
 
 import { renderRecording, RenderFailed, RenderNeedsEditor } from "../render.js";
 import { startShare } from "../share.js";
@@ -56,7 +55,7 @@ import {
   SESSIONS_DIR,
   type RecordingSession,
 } from "../session.js";
-import { startTranscribe } from "../transcribe/index.js";
+import { resolveSpeechLocale, startTranscribe } from "../transcribe/index.js";
 import { checkForUpdates, downloadUpdate, installUpdate, onUpdateChanged } from "../update.js";
 import { installShim } from "./shim.js";
 
@@ -941,7 +940,12 @@ export function cliHandlers(context: CliContext): Record<string, Handler> {
         });
       });
 
-      await startTranscribe(dir);
+      // A language on the command line starts again in it, as picking one in the
+      // editor does, but is not remembered: a script transcribing one recording
+      // in Spanish is not a decision about every recording after it.
+      const language = text(params, "language");
+      const locale = language ?? (await resolveSpeechLocale(preferences.get().speechLanguage));
+      await startTranscribe(dir, { locale, replace: language !== undefined });
       await finished;
 
       const session_ = await readEditorSession(dir);

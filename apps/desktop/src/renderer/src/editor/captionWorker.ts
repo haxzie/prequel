@@ -24,6 +24,11 @@
  */
 import type { CaptionStyle, Cue } from "../../../shared/captions";
 import type { Size } from "../../../shared/layout";
+// The shared builder rather than a copy of it. The worker spelled the URL out
+// for itself, which was right until the first caption set in a hosted face
+// asked for one: the address is the one thing the editor and the worker have
+// to agree on, and the gallery swaps this module for one its server answers.
+import { fontUrl } from "../../../shared/media-url";
 import { type CueLayer, type CueOptions, rasteriseCue } from "./captionBitmap";
 
 /** A face the batch needs, named as `useFonts` names it. */
@@ -74,10 +79,6 @@ const worker = self as unknown as {
 
 /** Faces already registered, by the key `useFonts` would give them. */
 const registered = new Map<string, Promise<boolean>>();
-
-function fontUrl(file: string): string {
-  return `prequel-media://font/${encodeURIComponent(file)}`;
-}
 
 /**
  * Registers a face on this worker's own font set, once.

@@ -358,6 +358,11 @@ export class CaptureFlow {
     this.syncCamera();
   }
 
+  /** What is remembered, as it stands. */
+  preferences(): RecordingPreferences {
+    return this.deps.preferences.get();
+  }
+
   /** Where preferences are stored. */
   preferencesPath(): string {
     return this.deps.preferences.path;

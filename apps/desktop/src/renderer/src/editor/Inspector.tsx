@@ -14,6 +14,7 @@ import {
 } from "../../../shared/keystrokes";
 import { clickEffect, clickEffectId } from "../../../shared/click-effects";
 import { cursorArrivesWith, cursorReach, cursorStyle, cursorTag } from "../../../shared/contract";
+import type { SpeechLanguage } from "../../../shared/contract";
 import { MAX_NAME } from "./cursorTag";
 import {
   FILTER_SCALE_MAX,
@@ -113,6 +114,7 @@ import {
   BoxToolIcon,
   CameraIcon,
   CaptionsIcon,
+  LanguageIcon,
   ClickMarkIcon,
   CircleIcon,
   ClockIcon,
@@ -190,6 +192,7 @@ import {
   ColorField,
   CONTROL_H,
   Dropdown,
+  PushRow,
   percent,
   Segmented,
   Slider,
@@ -458,6 +461,15 @@ export interface CaptionsState {
   stage: "idle" | "preparing" | "transcribing" | "failed";
   /** Why the attempt failed, if it did. */
   error: string | null;
+  /**
+   * The language the words are in, or the next run will be — BCP-47. Null
+   * until main has said, which is a moment after the editor opens.
+   */
+  language: string | null;
+  /** What this Mac can transcribe. Empty where there is no engine to ask. */
+  languages: SpeechLanguage[];
+  /** Transcribe the whole recording again in another language. */
+  onLanguage: (language: string) => void;
 }
 
 /**
@@ -1480,6 +1492,7 @@ function InspectorPanels(props: InspectorProps) {
                     field={field}
                     set={set}
                     onPreviewFont={props.onPreviewFont}
+                    fonts={props.fonts}
                     onEdit={() => setCaptionView("edit")}
                   />
                 )}
@@ -4145,6 +4158,7 @@ function CaptionsPanel({
   field,
   set,
   onPreviewFont,
+  fonts,
   onEdit,
 }: {
   settings: SliceSettings;
@@ -4152,6 +4166,8 @@ function CaptionsPanel({
   field: FieldProps;
   set: Setter;
   onPreviewFont: (preview: FontPreview | null) => void;
+  /** The hosted faces, which captions are offered as well as the shipped ones. */
+  fonts: Fonts;
   /** Open the words for correction. */
   onEdit: () => void;
 }) {
@@ -4166,23 +4182,8 @@ function CaptionsPanel({
       <Section>
         <Transcription captions={captions} />
 
-        {/* Above the styling, because a misheard word is the first thing anyone
-          notices about captions and the styling is what they look at second.
-          Dead until there are words, for the reason the toggle is. */}
-        <button
-          type="button"
-          className={cn(
-            "flex w-full items-center justify-center gap-1.5 rounded-lg border border-editor-line bg-white/5 px-2 py-1.5 text-[11px]",
-            "transition-colors hover:bg-white/10 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5",
-          )}
-          disabled={!captions.ready}
-          title={captions.ready ? undefined : "Generate captions first"}
-          onClick={onEdit}
-        >
-          <PencilIcon />
-          Edit captions
-        </button>
-
+        {/* First, because it is the question every control below depends on:
+          with captions off, nothing else here changes the picture. */}
         <ToggleField
           icon={<EyeIcon />}
           label="Show captions"
@@ -4192,6 +4193,21 @@ function CaptionsPanel({
           title={captions.ready ? undefined : "Generate captions first"}
           onChange={(value) => set("captions", "captionsOn", value)}
         />
+
+        <LanguageField captions={captions} />
+
+        {/* A row shaped like the language picker above it, because both push a
+          view over the panel — one a list, one the words. A misheard word is
+          the first thing anyone notices about captions, so it sits above the
+          styling. Dead until there are words, for the reason the switch is. */}
+        <Field icon={<PencilIcon />}>
+          <PushRow
+            label="Edit captions"
+            disabled={!captions.ready}
+            title={captions.ready ? undefined : "Generate captions first"}
+            onClick={onEdit}
+          />
+        </Field>
 
         <Field icon={<CaptionsIcon />} {...field("captions", "captionStyle")}>
           <CaptionStylePicker
@@ -4211,6 +4227,7 @@ function CaptionsPanel({
           <FontPicker
             value={values.captionFont}
             disabled={!values.captionsOn}
+            fonts={fonts}
             // Only while there are words to set in it. With captions off the
             // picker is dead anyway, but a recording with no speech draws no
             // cues either, and a hover there would re-rasterise nothing at all
@@ -4295,6 +4312,93 @@ function CaptionsPanel({
       </Section>
     </>
   );
+}
+
+/**
+ * Which language the captions are heard in.
+ *
+ * Changing it starts again from nothing in the new one, because there is no
+ * other meaning a change could have: the words already here are in the old
+ * language, and every file has been listened to. It is remembered too, so the
+ * next recording is transcribed in it from the start rather than in English
+ * first and then again.
+ *
+ * Dead while a run is going. A second run is refused by main anyway, and a
+ * picker that changed and then did nothing would say the change had worked.
+ */
+function LanguageField({ captions }: { captions: CaptionsState }) {
+  const running = captions.stage === "preparing" || captions.stage === "transcribing";
+  if (captions.languages.length === 0 || captions.language === null) return null;
+
+  const options = languageOptions(captions.languages, captions.language);
+
+  return (
+    // No label: the value is a language's name, which says what the row is,
+    // and the list's own header says "Language" once it is open.
+    <Field icon={<LanguageIcon />}>
+      <Dropdown
+        label="Language"
+        value={captions.language}
+        options={options}
+        disabled={running}
+        onChange={(language) => {
+          if (language !== captions.language) captions.onLanguage(language);
+        }}
+      />
+    </Field>
+  );
+}
+
+/**
+ * The rows, named and grouped: on this Mac first, then what downloads.
+ *
+ * Grouped because a language that downloads first is a wait of a minute or
+ * more under "Getting ready", and saying so before it is picked is what makes
+ * that wait expected rather than a hang. The language in force is always a
+ * row, even when the list does not carry it — a transcript from an older
+ * engine, or a model since removed — or the control would show a value it
+ * cannot show.
+ */
+function languageOptions(
+  languages: readonly SpeechLanguage[],
+  current: string,
+): { value: string; label: string; group?: string }[] {
+  const listed = languages.some((language) => language.id === current)
+    ? languages
+    : [{ id: current, installed: true }, ...languages];
+
+  const named = listed.map((language) => ({
+    value: language.id,
+    label: languageName(language.id),
+    installed: language.installed,
+  }));
+  const byName = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
+  const here = named.filter((row) => row.installed).sort(byName);
+  const later = named.filter((row) => !row.installed).sort(byName);
+  // Headings only when there are two kinds of row. A list that is all one kind
+  // has its name in the header already.
+  const grouped = here.length > 0 && later.length > 0;
+
+  return [
+    ...here.map(({ value, label }) => ({ value, label, ...(grouped && { group: "On this Mac" }) })),
+    ...later.map(({ value, label }) => ({
+      value,
+      label,
+      ...(grouped && { group: "Downloads when picked" }),
+    })),
+  ];
+}
+
+/** "Spanish (Mexico)" for `es-MX`, in English like the rest of the app. */
+const LANGUAGE_NAMES = new Intl.DisplayNames(["en"], { type: "language" });
+
+function languageName(id: string): string {
+  try {
+    return LANGUAGE_NAMES.of(id) ?? id;
+  } catch {
+    // `of` throws on a tag it cannot parse, rather than returning the code.
+    return id;
+  }
 }
 
 /**

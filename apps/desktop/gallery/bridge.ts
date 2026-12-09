@@ -346,6 +346,18 @@ export function createBridge(overrides: Partial<Fixtures> = {}): Bridge {
 
       transcribe: {
         start: () => ok(undefined),
+        // A few, Spanish not yet downloaded, so the picker shows both kinds of row.
+        languages: () =>
+          ok({
+            languages: [
+              { id: "en-GB", installed: true },
+              { id: "en-US", installed: true },
+              { id: "es-ES", installed: false },
+              { id: "es-MX", installed: false },
+              { id: "fr-FR", installed: true },
+            ],
+            current: "en-GB",
+          }),
         cancel: () => ok(undefined),
         onProgress: subscribe("transcribeProgress"),
       },

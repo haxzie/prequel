@@ -36,7 +36,7 @@ import {
 } from "../../shared/teleprompter.js";
 import { log } from "../log.js";
 import { getRecorder, type ListenUpdate, type Recorder } from "../recorder.js";
-import { systemLocale } from "../transcribe/apple.js";
+import { speechLocale } from "../transcribe/apple.js";
 import type { TeleprompterKeys } from "../shortcuts.js";
 import type { ScriptWindow } from "../windows/script.js";
 import type { Notch, TeleprompterWindow } from "../windows/teleprompter.js";
@@ -312,12 +312,19 @@ export class Teleprompter {
     this.emit();
 
     void this.recorder()
-      .then((recorder) => {
+      .then(async (recorder) => {
+        // The language captions are transcribed in, resolved the same way, so
+        // someone who reads a Spanish script on an English Mac is followed in
+        // Spanish rather than misheard in English.
+        const locale = speechLocale(
+          this.deps.preferences().speechLanguage,
+          await recorder.speechLanguages(),
+        );
         if (stopped) return;
         active = recorder;
         recorder.startListening(
           {
-            locale: systemLocale(),
+            locale,
             vocabulary: vocabulary(this.words),
             // The chosen microphone, by label. Without it the listener opens
             // the default input, which is the built-in mic while a headset or

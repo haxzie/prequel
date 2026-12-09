@@ -15,6 +15,7 @@
  * Reached through `main/recorder.ts` rather than `@prequel/recorder` directly,
  * like everything else native, so a test can hand `setRecorder` a fake.
  */
+import type { SpeechLanguage } from "../../shared/contract.js";
 import type { TranscribeUpdate } from "../recorder.js";
 import { getRecorder } from "../recorder.js";
 import { TranscribeError, type ProviderWord, type TranscribeResult } from "./transcriber.js";
@@ -31,18 +32,65 @@ interface NativeWord {
 }
 
 /**
- * The language to transcribe in.
+ * The Mac's own language — what speech follows when nobody has picked one.
  *
- * The system's, because there is no language setting and the person who made
- * the recording is overwhelmingly likely to have been speaking the language
- * their Mac is set to. The engine resolves it to the nearest variant it has a
- * model for, and reports back what it actually used.
+ * A reasonable guess and no more: the person who made the recording is likely
+ * to have been speaking the language their Mac is set to, but plenty record in
+ * Spanish on a Mac set to English, which is why `speechLanguage` exists.
  */
 export function systemLocale(): string {
   return Intl.DateTimeFormat().resolvedOptions().locale || "en-US";
 }
 
-export function apple(): {
+/** Where speech falls back to when the Mac's own language has no model. */
+const FALLBACK = "en-US";
+
+/**
+ * The language to transcribe in: the one somebody picked, or the Mac's.
+ *
+ * A picked one is taken as it is, even if it has gone from the list — failing
+ * with "no model for Spanish" says what is wrong, and quietly swapping in
+ * English is what this replaced. The Mac's own language falls back to English
+ * when there is no model for it. That is the old behaviour, now done here,
+ * where the panel can show it, rather than inside the engine, where it was
+ * invisible.
+ */
+export function speechLocale(
+  preferred: string | null,
+  languages: readonly SpeechLanguage[],
+  system = systemLocale(),
+): string {
+  if (preferred) return preferred;
+  return nearest(system, languages) ?? FALLBACK;
+}
+
+/**
+ * The listed language closest to `wanted`: the same one, else the same
+ * language in any region.
+ *
+ * `Intl` says `en-GB` where the engine lists `en-GB`, but it also says `es-419`
+ * or plain `es`, which no engine lists — and a bare language matched against
+ * nothing would wrongly fall back to English for every Spanish speaker in Latin
+ * America.
+ */
+export function nearest(wanted: string, languages: readonly SpeechLanguage[]): string | null {
+  const exact = languages.find((language) => same(language.id, wanted));
+  if (exact) return exact.id;
+
+  const base = wanted.split("-")[0]?.toLowerCase();
+  const sameBase = languages.filter(
+    (language) => language.id.split("-")[0]?.toLowerCase() === base,
+  );
+  // An installed model first, so a fallback never starts with a download it did
+  // not need.
+  return (sameBase.find((language) => language.installed) ?? sameBase[0])?.id ?? null;
+}
+
+function same(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+export function apple(locale: string): {
   name: string;
   available(): Promise<boolean>;
   transcribe(
@@ -56,13 +104,12 @@ export function apple(): {
 
     async available(): Promise<boolean> {
       const recorder = await getRecorder();
-      const status = recorder.speechAvailability(systemLocale());
+      const status = recorder.speechAvailability(locale);
       return status.analyzer || status.recogniser;
     },
 
     async transcribe(path, signal, onProgress): Promise<TranscribeResult> {
       const recorder = await getRecorder();
-      const locale = systemLocale();
 
       return new Promise<TranscribeResult>((resolve, reject) => {
         // Guards against a late update after the promise has settled. Both

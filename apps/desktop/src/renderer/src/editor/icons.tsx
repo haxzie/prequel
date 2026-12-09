@@ -1202,6 +1202,25 @@ export function CaptionsIcon() {
   );
 }
 
+/**
+ * Lucide `languages`: an A beside a character from another script.
+ *
+ * Not `globe`, which on this rail would read as "share" or "web" — both of
+ * which the app also does. This says "language" and nothing else.
+ */
+export function LanguageIcon() {
+  return (
+    <svg {...STROKE} aria-hidden="true">
+      <path d="m5 8 6 6" />
+      <path d="m4 14 6-6 2-3" />
+      <path d="M2 5h12" />
+      <path d="M7 2h1" />
+      <path d="m22 22-5-10-5 10" />
+      <path d="M14 18h6" />
+    </svg>
+  );
+}
+
 /** Lucide `chevron-left`: the way back from a view pushed over a panel. */
 export function BackIcon() {
   return (

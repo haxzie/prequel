@@ -34,8 +34,7 @@ export function FontPicker({
 }: {
   value: string;
   disabled?: boolean;
-  /** The hosted catalogue and its loader. Absent for captions, which offer
-      the shipped faces alone. */
+  /** The hosted catalogue and its loader. Absent, the list is the shipped faces alone. */
   fonts?: Fonts;
   /**
    * The face under the pointer, or null for none.
