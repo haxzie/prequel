@@ -21,6 +21,7 @@
  * edited in: a release is added at the top, with its `.mdx` beside it.
  */
 export const RELEASES = [
+  "0.16.0",
   "0.15.2",
   "0.15.1",
   "0.15.0",

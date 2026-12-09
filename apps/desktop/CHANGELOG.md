@@ -1,5 +1,19 @@
 # @prequel/desktop
 
+## 0.16.0
+
+### Minor Changes
+
+- 2fa15fc: Captions can now use every font the text tool offers, not just the ones on your Mac.
+- 2fa15fc: Make captions in Spanish and other languages: pick one under Language in the Captions panel, and the teleprompter listens in it too.
+
+  <!-- highlight: Captions in Spanish, and more -->
+
+### Patch Changes
+
+- 2fa15fc: Point at a caption style to watch it play, and see the one you picked in a small preview beside its name.
+- 2fa15fc: The name of the recording or screenshot you open beside the library no longer hides under the top bar.
+
 ## 0.15.2
 
 ### Patch Changes
