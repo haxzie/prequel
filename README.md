@@ -382,6 +382,138 @@ One side effect worth having: TCC keys the Screen Recording grant to the bundle'
 signature, and an ad-hoc signature changes on every build — which is why macOS
 asks again after each `pnpm ship`. A stable Developer ID makes it ask once.
 
+## Deploying to Cloudflare
+
+Two Workers, deployed separately:
+
+| Worker                   | App        | Domain           | How it ships                                   |
+| ------------------------ | ---------- | ---------------- | ---------------------------------------------- |
+| `prequel-api-production` | `apps/api` | `api.prequel.sh` | `deploy-api.yml` on push to `main`, or by hand |
+| `prequel-web`            | `apps/web` | `prequel.sh`     | By hand, with `cf:deploy`                      |
+
+Both domains are `custom_domain` routes, so Cloudflare creates the DNS record
+and the certificate on the first deploy. You do not add them yourself.
+
+### Once per account
+
+```bash
+pnpm --filter @prequel/api exec wrangler login
+```
+
+In CI, or anywhere you cannot open a browser, set `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` instead. The token needs the "Edit Cloudflare Workers"
+template plus D1 edit. Set the account id even with one account: a token scoped
+to several accounts cannot work out which one to use.
+
+The D1 database and the R2 bucket, both named `prequel`, already exist for this
+project. A fork has to create its own and put the new database id in **both**
+`d1_databases` blocks in `apps/api/wrangler.jsonc`. A named environment inherits
+nothing, so if you update only the top-level block, production keeps pointing at
+somebody else's database.
+
+```bash
+cd apps/api
+pnpm exec wrangler d1 create prequel
+pnpm exec wrangler r2 bucket create prequel
+```
+
+The Worker's secrets are set once, on the Worker, and stay there across deploys.
+They never go through CI. The full list with where each one comes from is in
+`.env.example` under "the API Worker":
+
+```bash
+cd apps/api
+pnpm exec wrangler secret put BETTER_AUTH_SECRET --env production
+pnpm exec wrangler secret list --env production   # what is already set
+```
+
+A missing secret does not stop the deploy. `src/env.ts` makes every secret
+optional on purpose, so the Worker boots and only the route that needs the
+secret fails, with an error that names it. Check `secret list` instead of
+assuming a successful deploy means the setup is finished.
+
+For the API workflow, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as
+repository secrets.
+
+### The API
+
+Merging to `main` deploys it. `deploy-api.yml` runs whenever `apps/api`,
+`packages/db`, `packages/env` or the lockfile changes. It typechecks, runs the
+Worker's tests inside workerd, applies D1 migrations, and then deploys. You can
+also start it from the Actions tab to retry a run or to deploy a change the path
+filter missed.
+
+To do the same by hand:
+
+```bash
+pnpm --filter @prequel/api typecheck
+pnpm --filter @prequel/api test
+pnpm --filter @prequel/api migrate:remote   # D1 migrations, production
+pnpm --filter @prequel/api run deploy       # wrangler deploy --env production
+```
+
+**Run migrations first, then deploy.** Migrations here only ever add, so the old
+code keeps working against the new schema for the few seconds in between. The
+other order puts new code live against tables that do not exist yet, and every
+request that touches them returns a 500.
+
+**Use `run deploy`, not `deploy`.** `pnpm deploy` is a built-in pnpm command
+that copies a workspace package into a directory. It wins over the script of
+the same name and does something completely different.
+
+`--env production` is what selects `api.prequel.sh`, the production `vars` and
+the live Dodo Payments products. A plain `wrangler deploy` without it publishes
+the development config (`localhost` URLs and test products) to a separate
+`prequel-api` Worker on `workers.dev`. Wrangler adds the environment name to the
+Worker name, so production is `prequel-api-production`, and that is the name to
+look for in the dashboard.
+
+### The web app
+
+There is no workflow for this one yet. From the repo root:
+
+```bash
+pnpm --filter @prequel/web cf:build     # next build, then the OpenNext transform
+pnpm --filter @prequel/web cf:preview   # optional: serve the built Worker locally
+pnpm --filter @prequel/web cf:deploy    # upload .open-next/ to prequel-web
+```
+
+**`cf:deploy` does not build.** It uploads whatever is already in
+`.open-next/`. If that folder is missing, the deploy fails. If it is left over
+from an earlier build, the deploy succeeds and publishes the old site. Run
+`cf:build` immediately before every deploy.
+
+**Build with the `cf:*` scripts, not with `next build`.** The site has no
+runtime vars. `NEXT_PUBLIC_APP_URL` and `NEXT_PUBLIC_API_URL` are baked into the
+bundle when it is built, and the `cf:*` scripts set them to production values. A
+bundle built any other way contains whatever `.env` had, usually `localhost`,
+and it still deploys: the site loads, and every sign-in fails.
+
+When a change touches both Workers, **deploy the API first**. Deploying the site
+first serves pages that call routes the live API does not have yet.
+
+### Content in R2
+
+The backgrounds, fonts, music and the converter's ffmpeg core are served from
+the R2 bucket. Neither Worker deploys them. Upload them with their own scripts,
+which read R2 credentials from `apps/api/.dev.vars`:
+
+```bash
+pnpm --filter @prequel/api backgrounds   # likewise: fonts, music
+pnpm --filter @prequel/web ffmpeg        # once per @ffmpeg/core version
+```
+
+### Rolling back
+
+```bash
+cd apps/api && pnpm exec wrangler rollback --env production
+cd apps/web && pnpm exec wrangler rollback
+```
+
+A rollback restores the Worker's code and nothing else. **D1 migrations are not
+undone.** Because migrations only ever add, older code still runs against the
+newer schema. Do not try to undo a migration by hand.
+
 ## Diagnostics
 
 A packaged build has no console. `~/Library/Logs/Prequel/main.log` gets app
