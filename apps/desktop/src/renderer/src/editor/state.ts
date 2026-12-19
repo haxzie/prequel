@@ -1392,7 +1392,10 @@ function addTextNear(
  */
 function addAnnotation(state: EditorState, kind: AnnotationKind, points: Point[]): EditorState {
   const mark = newAnnotation(
-    `mark-${String(state.revision)}-${String(state.project.annotations.length)}`,
+    freshId(
+      `mark-${String(state.revision)}-${String(state.project.annotations.length)}`,
+      state.project.annotations.map((mark) => mark.id),
+    ),
     kind,
     points,
     // Whichever ink this tool draws in. The width goes along for every kind but
@@ -1435,7 +1438,10 @@ export function selectedAnnotation(state: EditorState): Annotation | undefined {
 
 function nextTextId(state: EditorState): string {
   const count = state.project.texts.reduce((sum, track) => sum + track.slices.length, 0);
-  return `text-${String(state.revision)}-${String(count)}`;
+  return freshId(
+    `text-${String(state.revision)}-${String(count)}`,
+    state.project.texts.flatMap((track) => track.slices.map((text) => text.id)),
+  );
 }
 
 /** Lays a text on a row, making the row where it is one past the last. */
@@ -1764,7 +1770,10 @@ function addZoom(
   if (!span) return state;
 
   const zoom: ZoomSlice = {
-    id: `zoom-${String(state.revision)}-${String(state.project.zooms.length)}`,
+    id: freshId(
+      `zoom-${String(state.revision)}-${String(state.project.zooms.length)}`,
+      state.project.zooms.map((candidate) => candidate.id),
+    ),
     source: span,
     // `DEFAULT_ZOOM` under the project's own, in that order, so the constant
     // stays the floor: it carries `target`, `x` and `y`, which `zoomDefaults`
@@ -2616,6 +2625,18 @@ export function splitPointAt(
   if (at - slice.timelineStart < MIN_SLICE_NS) return null;
   if (slice.timelineStart + slice.duration - at < MIN_SLICE_NS) return null;
 
+  // And in footage, which is what `withSkips` measures the halves by. The two
+  // differ by the clip's speed: at half speed a half that is 150 ms on the strip
+  // is 75 ms of recording, `withSkips` returns null for it, and the split
+  // dropped it — with the blade line having promised a cut. On a short clip
+  // both halves went and the edit was left empty.
+  const skips = slice.skips ?? [];
+  const halves = [
+    withSkips({ source: { start: slice.source.start, end: source } }, skips),
+    withSkips({ source: { start: source, end: slice.source.end } }, skips),
+  ];
+  if (halves.includes(null)) return null;
+
   return { slice, source };
 }
 
@@ -2688,6 +2709,25 @@ export function textSplitAt(
 }
 
 // ── Editing ─────────────────────────────────────────────────────────────────
+
+/**
+ * `wanted`, or the first `wanted-2`, `wanted-3`… that nothing in `taken` uses.
+ *
+ * New ids are built from `revision`, and `load` starts that again at zero while
+ * the ids already in the project come back off the disk. So the first split
+ * after a reopen named its half `take-1` when an earlier session had already
+ * made one. Two clips under one id are one clip to every edit: deleting either
+ * deleted both, and the guard against emptying the edit counted both and let
+ * it. Within one session the wanted id is already free, so nothing changes.
+ */
+function freshId(wanted: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  if (!used.has(wanted)) return wanted;
+
+  let index = 2;
+  while (used.has(`${wanted}-${String(index)}`)) index += 1;
+  return `${wanted}-${String(index)}`;
+}
 
 function edit(state: EditorState, change: (project: Project) => Project): EditorState {
   return { ...state, project: change(state.project), revision: state.revision + 1 };
@@ -2895,7 +2935,10 @@ function duplicateZoom(state: EditorState, zoomId: string): EditorState {
 
   const copy: ZoomSlice = {
     ...source,
-    id: `zoom-${String(state.revision)}-${String(state.project.zooms.length)}`,
+    id: freshId(
+      `zoom-${String(state.revision)}-${String(state.project.zooms.length)}`,
+      state.project.zooms.map((candidate) => candidate.id),
+    ),
     source: span,
   };
 
@@ -3040,7 +3083,10 @@ function splitSlices(state: EditorState, at: MediaTime): EditorState {
   if (!point) return state;
 
   const { slice: target, source } = point;
-  const created = `${target.id}-${state.revision + 1}`;
+  const created = freshId(
+    `${target.id}-${String(state.revision + 1)}`,
+    slicesOf(state.project).map((slice) => slice.id),
+  );
   const skips = target.skips ?? [];
 
   const next = edit(state, (project) =>
@@ -3051,7 +3097,7 @@ function splitSlices(state: EditorState, at: MediaTime): EditorState {
         // Each half keeps the holes that fall in it, through `withSkips` for
         // the reason the trim does: a hole outside a clip's range is a clip
         // whose numbers disagree with what it plays. Neither half can come
-        // back empty — the blade only lands inside footage that plays.
+        // back empty: `splitPointAt` declines any cut where one would.
         const halves = [
           withSkips({ ...slice, source: { start: slice.source.start, end: source } }, skips),
           withSkips(
@@ -3090,7 +3136,10 @@ function splitZoom(state: EditorState, at: MediaTime): EditorState {
   if (!point) return state;
 
   const { zoom, source } = point;
-  const created = `${zoom.id}-${String(state.revision + 1)}`;
+  const created = freshId(
+    `${zoom.id}-${String(state.revision + 1)}`,
+    state.project.zooms.map((candidate) => candidate.id),
+  );
 
   return {
     ...edit(state, (project) => ({
@@ -3336,25 +3385,44 @@ function restoreRange(
     const from = Math.max(source.start, start);
     const to = Math.min(source.end, end);
     if (to <= from) return;
-    joined.add(from).add(to);
 
-    // Grown rather than inserted wherever the restored piece reaches a clip,
-    // which is every cut made from one stretch of footage. A piece that
-    // touches neither end was cut out of the middle of a longer hole and has
-    // no clip to grow — it comes back as its own, unless it is too short to
-    // grab, which `deleteRange` would have taken with the cut anyway.
-    // Read back through `grown`, because a clip with a hole on each side grows
-    // at both ends and the second write must not drop the first.
-    if (earlier !== null && from <= start) {
-      grown.set(earlier.id, { start: (grown.get(earlier.id) ?? earlier.source).start, end: to });
-      return;
-    }
-    if (later !== null && to >= end) {
-      grown.set(later.id, { start: from, end: (grown.get(later.id) ?? later.source).end });
-      return;
-    }
-    if (to - from < MIN_SLICE_NS) return;
-    added.push({ after: earlier?.id ?? null, source: { start: from, end: to } });
+    // One piece per take. A clip may never span a seam — it has to resolve to
+    // exactly one file — and growing a neighbour over the whole stretch made
+    // one that did: cut the end of take one away, restore it, and the clip
+    // from take two grew back over it, playing take two's file over take
+    // one's footage. `trimSlice` clamps to the take for the same reason.
+    const edges = [from, ...state.seams.filter((seam) => seam > from && seam < to), to];
+    edges.slice(1).forEach((pieceEnd, index) => {
+      const pieceStart = edges[index]!;
+      const first = index === 0;
+      const last = index === edges.length - 2;
+      joined.add(pieceStart).add(pieceEnd);
+
+      // Grown rather than inserted wherever the restored piece reaches a clip,
+      // which is every cut made from one stretch of footage — and is in the
+      // same take: a seam where they meet means the clip is in the other one.
+      // A piece that touches neither end was cut out of the middle of a longer
+      // hole and has no clip to grow — it comes back as its own, unless it is
+      // too short to grab, which `deleteRange` would have taken with the cut
+      // anyway. Read back through `grown`, because a clip with a hole on each
+      // side grows at both ends and the second write must not drop the first.
+      if (earlier !== null && first && pieceStart <= start && !state.seams.includes(start)) {
+        grown.set(earlier.id, {
+          start: (grown.get(earlier.id) ?? earlier.source).start,
+          end: pieceEnd,
+        });
+        return;
+      }
+      if (later !== null && last && pieceEnd >= end && !state.seams.includes(end)) {
+        grown.set(later.id, {
+          start: pieceStart,
+          end: (grown.get(later.id) ?? later.source).end,
+        });
+        return;
+      }
+      if (pieceEnd - pieceStart < MIN_SLICE_NS) return;
+      added.push({ after: earlier?.id ?? null, source: { start: pieceStart, end: pieceEnd } });
+    });
   };
 
   // `reach` is how far the footage is covered so far, so overlapping clips —
@@ -3379,7 +3447,12 @@ function restoreRange(
     for (const piece of added.filter((candidate) => candidate.after === after)) {
       const base = after === null ? slices[0]! : slices.find((slice) => slice.id === after)!;
       kept.push({
-        id: `${base.id}-${state.revision + 1}`,
+        // Checked against the pieces already placed as well as the clips: one
+        // restore across a seam can bring back two pieces after the same clip.
+        id: freshId(
+          `${base.id}-${String(state.revision + 1)}`,
+          [...slices, ...kept].map((slice) => slice.id),
+        ),
         // The same shape of id and the same clone `deleteRange` gives the half
         // it makes: shared overrides would make editing one clip silently edit
         // the other.
@@ -3400,6 +3473,9 @@ function restoreRange(
   // Only the joins this restore closed. Two clips that were already next to
   // each other and already looked the same are two clips somebody made two
   // clips — filling a hole elsewhere is no reason to join them.
+  // Never across a seam, though: two clips that meet there are two takes, and
+  // joining them would make the one clip that spans it which `fill` avoids.
+  for (const seam of state.seams) joined.delete(seam);
   const merged = mergeTouching(kept, joined);
   const next = edit(state, (project) => withSlices(project, merged.slices));
 

@@ -351,6 +351,21 @@ describe("the holes inside a clip", () => {
     expect(sliver?.skips).toEqual([{ start: 2 * S, end: 6 * S }]);
   });
 
+  it("swallows a sliver left behind by swallowing another", () => {
+    // The second hole takes the sliver in front of it and becomes one with the
+    // first, which leaves the clip's tail a sliver too. It used to survive, and
+    // a second pass then swallowed it — which a reopen is, so the clip played
+    // differently after one.
+    const holes = [
+      { start: 2 * S, end: 4 * S },
+      { start: 4 * S + MIN_SLICE_NS / 2, end: 10 * S - MIN_SLICE_NS / 2 },
+    ];
+    const once = clip(holes);
+
+    expect(once).toEqual({ source: { start: 0, end: 2 * S } });
+    expect(withSkips(once!, once!.skips ?? [])).toEqual(once);
+  });
+
   it("clamps a hole to the clip and drops one outside it", () => {
     expect(clip([{ start: -5 * S, end: 2 * S }])).toEqual({
       source: { start: 2 * S, end: 10 * S },

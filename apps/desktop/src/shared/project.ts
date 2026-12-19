@@ -1169,6 +1169,12 @@ export function withSkips<T extends { source: { start: Ns; end: Ns }; skips?: Sk
         previous.end = skip.end;
         merged.splice(index, 1);
         index -= 1;
+        // The next run starts where the hole now ends. Left where it was, the
+        // next sliver check — and the tail's — measures from before the hole,
+        // so a 50 ms run after it reads as long enough and survives. Running
+        // this again then swallows it, and `sanitiseProject` does run it
+        // again, so the clip would play differently after a reopen.
+        from = previous.end;
         continue;
       }
     }

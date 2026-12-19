@@ -227,6 +227,35 @@ describe("splitting", () => {
     expect(placedSlices(state.project)[1]!.timelineStart).toBe(2 * S);
   });
 
+  it("declines a cut on a slowed clip that would leave too little footage", () => {
+    // At half speed, 150 ms on the strip is 75 ms of recording. The strip's
+    // measure said the half was long enough and the footage's said it was not,
+    // so the split went ahead and the half was silently dropped.
+    const only = slicesOf(start().project)[0]!;
+    const slowed = run(start(), { type: "setSliceSpeed", sliceId: only.id, speed: 0.5 });
+    const state = run(slowed, { type: "split", at: 150_000_000 });
+
+    expect(slicesOf(state.project)).toEqual(slicesOf(slowed.project));
+    expect(projectDuration(state.project)).toBe(20 * S);
+  });
+
+  it("names the new half something no clip already has, after a reopen", () => {
+    // New ids count edits, and opening a recording starts that count again, so
+    // the first split after a reopen named its half what an earlier session's
+    // split had. Two clips under one id are one clip to every later edit.
+    const reopen = (state: EditorState) =>
+      run(state, { type: "load", project: state.project, duration: 10 * S, seams: [] });
+
+    const state = run(
+      reopen(run(start(), { type: "split", at: 6 * S })),
+      { type: "split", at: 3 * S },
+    );
+    const ids = slicesOf(state.project).map((slice) => slice.id);
+
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(3);
+  });
+
   it("cuts the right slice when there are already several", () => {
     const state = run(start(), { type: "split", at: 4 * S }, { type: "split", at: 7 * S });
     const slices = slicesOf(state.project);
@@ -484,6 +513,31 @@ describe("restoring a range", () => {
     const state = run(start(), cut(7, 10), restore(7, 10));
 
     expect(sources(state)).toEqual([{ start: 0, end: 10 * S }]);
+  });
+
+  describe("in a recording of two takes", () => {
+    /** Ten seconds, extended at five: a clip per take, which no clip may span. */
+    const takes = () => initialState(newProject(RECORDING, 10 * S, undefined, [5 * S]), 10 * S, [5 * S]);
+
+    it("gives a deleted take back as its own clip", () => {
+      // The clip from take two used to grow back over take one, and so played
+      // take two's file over take one's footage.
+      const state = run(takes(), cut(0, 5), restore(0, 5));
+
+      expect(sources(state)).toEqual([
+        { start: 0, end: 5 * S },
+        { start: 5 * S, end: 10 * S },
+      ]);
+    });
+
+    it("grows each clip only as far as its own take", () => {
+      const state = run(takes(), cut(3, 7), restore(3, 7));
+
+      expect(sources(state)).toEqual([
+        { start: 0, end: 5 * S },
+        { start: 5 * S, end: 10 * S },
+      ]);
+    });
   });
 
   it("puts back footage no clip holds at all", () => {
