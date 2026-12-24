@@ -1,5 +1,18 @@
 # @prequel/desktop
 
+## 0.16.1
+
+### Patch Changes
+
+- cafd71e: Cutting words close together leaves no blink of footage behind, and the edit plays the same after you reopen it.
+- cafd71e: Cutting a clip or zoom after reopening a recording no longer leaves two pieces that delete and trim together.
+- 45edd8b: A microphone plugged into an audio interface now plays in both ears instead of only the left, in recordings you already have too.
+
+  <!-- highlight: Interface microphones play in both ears -->
+
+- cafd71e: Putting back words you cut from the captions keeps each part of an extended recording playing its own footage.
+- cafd71e: Cutting a slowed-down clip near either end no longer drops the shorter half or empties the timeline.
+
 ## 0.16.0
 
 ### Minor Changes
