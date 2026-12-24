@@ -399,6 +399,15 @@ export interface Recorder {
   ): Promise<number>;
 
   /**
+   * Writes a microphone track's voice as one channel, if it has more than one.
+   *
+   * False, having written nothing, for a take that is already one channel —
+   * every take on a Mac's own microphone. True for an audio interface's pair,
+   * which records the voice on one side only and would play in one ear.
+   */
+  foldVoice(input: string, output: string): Promise<boolean>;
+
+  /**
    * The loudest sample in each 50 ms of an audio file, raw 0–1 amplitude.
    *
    * Streamed through AVFoundation at a low rate, so the memory it holds does

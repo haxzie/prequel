@@ -13,6 +13,11 @@ import type { MicDenoise } from "../../../shared/project";
  * export all read `session.media`, so swapping the URL and the name there is
  * the whole of it.
  *
+ * At Off there is still a file to ask for. A microphone on input 1 of an audio
+ * interface records as the left of a stereo pair and plays in one ear, so main
+ * answers Off with the take folded to one channel where it needs it — and with
+ * the take itself everywhere else, which is every Mac's own microphone.
+ *
  * Deliberately not a node in the preview's audio graph. A denoiser cannot run
  * in WebAudio, so a preview that filtered and an export that did not would
  * disagree about what the take sounds like — and nobody would find out until
@@ -52,12 +57,6 @@ export function useCleanMic(session: EditorSession, level: MicDenoise): CleanMic
   );
 
   useEffect(() => {
-    if (level === "off") {
-      setWorking(false);
-      setError(null);
-      return;
-    }
-
     const files = micFiles.split("\u0000").filter(Boolean);
     if (files.length === 0) return;
 
@@ -116,13 +115,14 @@ export function played(
   known: ReadonlyMap<string, CleanTrack>,
   level: MicDenoise,
 ): EditorSession {
-  if (level === "off") return session;
-
   let changed = false;
   const media = session.media.map((track): TrackMedia => {
     if (track.kind !== "microphone") return track;
     const clean = known.get(cleanKey(track.file, level));
-    if (!clean) return track;
+    // The take answering for itself, which is Off on a one-channel microphone:
+    // nothing to swap, and swapping anyway would hand the preview a new
+    // session for the same file.
+    if (!clean || clean.file === track.file) return track;
     changed = true;
     // Only the two fields that say *which file*. The offset is the
     // microphone's late start on the session clock and belongs to the track,

@@ -25,6 +25,7 @@ import { outputFrame, resolveSettings, type Project } from "../shared/project.js
 import { buildMusic, buildSlices } from "../renderer/src/editor/exportSlices.js";
 import { watch } from "./broadcast.js";
 import { readEditorSession, withBackground } from "./editor-session.js";
+import { playedMedia } from "./voice.js";
 import { renderedDurationMs, startExport } from "./export.js";
 import { log } from "./log.js";
 import { RECORDINGS_DIR } from "./session.js";
@@ -126,12 +127,19 @@ export async function renderRecording(
   options: RenderOptions,
   report: (progress: CliProgress) => void,
 ): Promise<RenderResult> {
-  const session = await readEditorSession(dir);
+  const read = await readEditorSession(dir);
 
   // The same repair the editor makes on the way in: a project whose background
   // names a catalogue picture this Mac has never held would render the gap
   // rather than the picture.
-  const project = await withBackground(dir, session.project);
+  const project = await withBackground(dir, read.project);
+
+  // The microphone the Voice setting plays, which the editor's export reads out
+  // of the same swap — see `playedMedia`.
+  const session = {
+    ...read,
+    media: await playedMedia(dir, read.media, project.micDenoise),
+  };
 
   // Either the recording's own transcript or the one corrected in the captions
   // panel, because the panel's overlay is what the editor draws when it exists.

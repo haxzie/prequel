@@ -118,6 +118,59 @@ pub fn enhance_voice(input: String, output: String, level: DenoiseLevel) -> Asyn
     })
 }
 
+pub struct Fold {
+    input: PathBuf,
+    output: PathBuf,
+}
+
+impl Task for Fold {
+    type Output = bool;
+    type JsValue = bool;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        // Asked first, because it is the answer for nearly every take: a Mac's
+        // own microphone records one channel, and copying that into a second
+        // file would be a decode and an encode for a track nothing was wrong
+        // with.
+        let width = prequel_voice::channels(&self.input)
+            .map_err(|err| Error::from_reason(format!("FOLD_FAILED: {err}")))?;
+        if width <= 1 {
+            return Ok(false);
+        }
+
+        // Under a neighbouring name, for the reason `Enhance` writes one.
+        let partial = self.output.with_extension("partial.m4a");
+        prequel_voice::to_mono(&self.input, &partial)
+            .map_err(|err| Error::from_reason(format!("FOLD_FAILED: {err}")))?;
+
+        std::fs::rename(&partial, &self.output).map_err(|err| {
+            let _ = std::fs::remove_file(&partial);
+            Error::from_reason(format!(
+                "FOLD_FAILED: could not put the folded track in place: {err}"
+            ))
+        })?;
+
+        Ok(true)
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output)
+    }
+}
+
+/// Writes `input`'s voice to `output` as one channel, if it has more than one.
+///
+/// Resolves false, having written nothing, when the take is already one
+/// channel — which is the ordinary case, and means `input` plays as it is.
+/// True means `output` now holds the voice alone, with nothing else done to it.
+#[napi(ts_return_type = "Promise<boolean>")]
+pub fn fold_voice(input: String, output: String) -> AsyncTask<Fold> {
+    AsyncTask::new(Fold {
+        input: PathBuf::from(input),
+        output: PathBuf::from(output),
+    })
+}
+
 /// Whether this machine can clean a microphone track at all.
 ///
 /// The audio unit is macOS 13 and up and the app runs on 14, so this is only

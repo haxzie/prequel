@@ -26,4 +26,11 @@ describe("cleanName", () => {
     // the writer's rather than the source's.
     expect(cleanName("mic.wav", "light")).toBe("mic.clean-light.m4a");
   });
+
+  it("names the one-channel take after what it is, not after a cleaning", () => {
+    // Off cleans nothing. A name that said `clean-off` would claim a pass
+    // that never ran; the name is the only record of what the file holds.
+    expect(cleanName("mic.m4a", "off")).toBe("mic.mono.m4a");
+    expect(cleanName("2/mic.m4a", "off")).toBe("2/mic.mono.m4a");
+  });
 });

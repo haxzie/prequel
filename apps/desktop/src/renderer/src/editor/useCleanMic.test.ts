@@ -93,4 +93,25 @@ describe("played", () => {
     expect(played(original, new Map(), "strong")).toBe(original);
     expect(played(original, known, "off")).toBe(original);
   });
+
+  it("plays an interface's microphone in one channel at Off", () => {
+    // Recorded as the left of a stereo pair, the take plays in one ear. Off
+    // still means "as recorded", but in both ears — the file main folded.
+    const original = session([track("microphone", "mic.m4a", 320_000_000)]);
+    const folded = new Map([[cleanKey("mic.m4a", "off"), clean("mic.mono.m4a")]]);
+    const result = played(original, folded, "off");
+
+    expect(result.media[0]!.file).toBe("mic.mono.m4a");
+    expect(result.media[0]!.offset).toBe(320_000_000);
+  });
+
+  it("hands back the very same session when Off answers with the take itself", () => {
+    // Every Mac's own microphone is one channel already, so main answers Off
+    // with the file that was recorded. A new session for the same file would
+    // re-seek every decoder on open.
+    const original = session([track("microphone", "mic.m4a")]);
+    const itself = new Map([[cleanKey("mic.m4a", "off"), clean("mic.m4a")]]);
+
+    expect(played(original, itself, "off")).toBe(original);
+  });
 });

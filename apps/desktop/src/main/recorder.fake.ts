@@ -497,6 +497,10 @@ export function createFakeRecorder(): Recorder {
     enhanceVoice: () =>
       Promise.reject(new Error("DENOISE_FAILED: the fake recorder cannot clean audio")),
 
+    // Every fake take is one channel, which is the answer that leaves the
+    // microphone playing the file it was recorded to.
+    foldVoice: () => Promise.resolve(false),
+
     // No decoder behind the fake. A flat line is what a recording without
     // audio draws, and is what a test that opens the editor should see.
     audioPeaks: () => Promise.resolve(new Float32Array(0)),

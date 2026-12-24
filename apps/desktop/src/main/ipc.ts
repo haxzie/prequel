@@ -334,7 +334,7 @@ export function registerIpc({
   // why the project does not live in main.
   ipcMain.handle(
     IPC_CHANNELS.editorCleanMic,
-    (_event, dir: string, file: string, level: Exclude<MicDenoise, "off">) =>
+    (_event, dir: string, file: string, level: MicDenoise) =>
       attempt(() => cleanMic(dir, file, level)),
   );
 

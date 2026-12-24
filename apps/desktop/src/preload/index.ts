@@ -357,15 +357,15 @@ const api = {
     /**
      * The cleaned version of one microphone file, made if it is not there.
      *
+     * At `off`, the file in one channel for a take recorded wider than that —
+     * an audio interface's pair, with the voice on one side — and the take
+     * itself for every other.
+     *
      * Cheap to ask twice: main answers a file that already exists with a
      * `stat`, so the editor can call this on every settings change and every
      * reopen without deciding which of them is the first.
      */
-    cleanMic: (
-      dir: string,
-      file: string,
-      level: Exclude<MicDenoise, "off">,
-    ): Promise<IpcResult<CleanTrack>> =>
+    cleanMic: (dir: string, file: string, level: MicDenoise): Promise<IpcResult<CleanTrack>> =>
       ipcRenderer.invoke(IPC_CHANNELS.editorCleanMic, dir, file, level),
 
     /**

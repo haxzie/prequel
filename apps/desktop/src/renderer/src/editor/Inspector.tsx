@@ -5358,7 +5358,9 @@ function AudioPanel({
           {/* Named after the setting rather than one line for all of them:
               "Reducing the noise" under Studio describes a quarter of what is
               running, and it is the slowest of the four. */}
-          {denoise.working && (
+          {/* Nothing at Off: the pass there is a fold that takes a moment and
+              that nobody asked for, so a line about it would only flicker. */}
+          {denoise.working && micDenoise !== "off" && (
             <p className="text-[11px] text-editor-muted">
               {micDenoise === "studio" ? "Finishing the voice…" : "Reducing the noise…"}
             </p>
@@ -5368,9 +5370,11 @@ function AudioPanel({
               done nothing. */}
           {denoise.error && !denoise.working && (
             <p className="text-[11px] text-editor-danger">
-              {micDenoise === "studio"
-                ? "Couldn’t finish the voice."
-                : "Couldn’t reduce the noise."}{" "}
+              {micDenoise === "off"
+                ? "Couldn’t put the microphone in both ears."
+                : micDenoise === "studio"
+                  ? "Couldn’t finish the voice."
+                  : "Couldn’t reduce the noise."}{" "}
               Playing the microphone as recorded.
             </p>
           )}

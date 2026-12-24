@@ -10,6 +10,12 @@
 //! difference between a recording with the room taken out of it and one that
 //! sounds like it was meant to be listened to.
 //!
+//! A track recorded through an audio interface can arrive wider than the voice
+//! it carries — the microphone on the left of a stereo pair, nothing on the
+//! right. [`to_mono`] writes just the voice, with nothing else done to it, so the
+//! setting that leaves the microphone alone still plays it in both ears; every
+//! pass here reads through the same fold — see `fold.rs`.
+//!
 //! **A file, not a filter.** The preview plays media elements in a renderer
 //! and the export mixes samples in Rust, and the rule those two live under is
 //! that neither may compute sound the other cannot — see `prequel-render`'s
@@ -24,6 +30,7 @@ use prequel_encode::{AudioWriter, AudioWriterConfig};
 
 mod chain;
 mod deess;
+mod fold;
 mod isolation;
 mod loudness;
 mod source;
@@ -189,6 +196,55 @@ pub fn enhance(input: &Path, output: &Path, enhancement: Enhancement) -> Result<
         quality,
         measured_lufs: measured,
     })
+}
+
+/// How many channels a recorded track holds.
+///
+/// One for a Mac's own microphone and most USB ones; two or more for an audio
+/// interface, which is the case [`to_mono`] exists for.
+pub fn channels(input: &Path) -> Result<usize> {
+    source::channels(input, SAMPLE_RATE)
+}
+
+/// Reads `input`, folds it to the channel the voice is in, writes `output`.
+///
+/// Nothing else is done to the sound: this is the microphone as recorded, in
+/// both ears. Lossless for the reason [`enhance`] is — the source is already one
+/// generation of AAC and the export makes another.
+///
+/// Returns the frames written, which is exactly the frames read.
+pub fn to_mono(input: &Path, output: &Path) -> Result<u64> {
+    let write = |e: prequel_encode::Error| Error::Write {
+        path: output.display().to_string(),
+        reason: e.to_string(),
+    };
+
+    let mut source = source::Mono::open(input, SAMPLE_RATE)?;
+    let config = AudioWriterConfig::new(SAMPLE_RATE, 1).lossless().offline();
+    let mut writer = AudioWriter::create(output, &config).map_err(write)?;
+
+    let mut chunk = vec![0.0f32; CHUNK];
+    let mut written = 0u64;
+    loop {
+        let got = source.read(&mut chunk);
+        if got == 0 {
+            break;
+        }
+        writer
+            .append_pcm(&chunk[..got], SAMPLE_RATE)
+            .map_err(write)?;
+        written += got as u64;
+        if got < CHUNK {
+            break;
+        }
+    }
+
+    writer.finish().map_err(write)?;
+    tracing::info!(
+        "folded {written} frames of microphone into {}",
+        output.display()
+    );
+    Ok(written)
 }
 
 /// Whether this machine has the units this crate is built around.
